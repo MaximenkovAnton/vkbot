@@ -176,6 +176,7 @@ VK long poll → receiver → MESSAGE_NEW → persistence (save + fetch profiles
                 → ANSWER_MESSAGE → vk-facade → VK API
                 (target name not found → MESSAGE_REQUIRE_ANSWER → ai → regular answer)
                 (message is only a bot mention → MESSAGE_REQUIRE_ANSWER → ai → regular answer)
+                (dossier LLM failed → MESSAGE_REQUIRE_ANSWER → ai → regular answer)
               → general: MESSAGE_REQUIRE_ANSWER → ai → ANSWER_MESSAGE → vk-facade → VK API
 ```
 

@@ -42,7 +42,6 @@ private const val CANDIDATE_SEPARATOR = "; "
 private const val SCREEN_NAME_PREFIX = "@"
 private const val ID_HINT_TEMPLATE = "id%d"
 private const val PROFILE_UNAVAILABLE_REPLY = "Профиль недоступен."
-private const val GENERATION_FAILED_REPLY = "Не удалось собрать профиль. Попробуйте позже."
 private const val NO_TARGET_REPLY = "Уточните, о ком речь: имя, @упоминание, id или пересланное сообщение."
 private const val CLARIFICATION_HEADER = "Уточните, о ком речь:"
 private const val CLARIFICATION_FOOTER = "Напишите полное имя или упоминание."
@@ -141,7 +140,7 @@ class ProcessProfileCommandImpl(
         ).text
     } catch (e: ProfileGenerationException) {
         logGenerationFailure(message.peerId.value, e)
-        publish(GENERATION_FAILED_REPLY, message)
+        requestGeneralAnswer(message)
         null
     }
 
