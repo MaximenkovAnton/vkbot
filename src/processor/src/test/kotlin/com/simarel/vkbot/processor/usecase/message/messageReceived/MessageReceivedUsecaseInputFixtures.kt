@@ -24,6 +24,7 @@ internal const val GROUP_CHAT_PEER_ID = 2_000_000_001L
 internal const val PRIVATE_CHAT_PEER_ID = 123_456_789L
 internal const val TEST_BOT_MENTION = "@testbot"
 internal const val TEST_BOT_ID = 9_000_001L
+internal const val TEST_GROUP_ID = 232_142_875L
 internal val KNOWLEDGE_BATCH_INTERVAL: Duration = Duration.ofMinutes(30)
 internal const val KNOWLEDGE_BATCH_SIZE = 25
 internal const val JAILBREAK_NOTICE = "Сработал автодетект попытки взлома ИИ. Вероятность: "
@@ -52,7 +53,7 @@ internal fun createUsecase(
         IsSpamCommandImpl(spamThreshold),
         IsJailbreakCommandImpl(jailbreakThreshold),
         BuildHelpTextCommandImpl(TEST_BOT_MENTION),
-        ResolveMessageIntentCommandImpl(),
+        ResolveMessageIntentCommandImpl(TEST_BOT_ID, TEST_BOT_MENTION, TEST_GROUP_ID),
         RequestKnowledgeExtractionCommandImpl(
             publishEventCommand = publishCommand,
             hasPendingKnowledgeBatchPort = hasPendingKnowledgeBatch,

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.logging.Level
 import java.util.stream.Stream
 
@@ -384,6 +385,29 @@ class MessageReceivedUsecaseInputTest {
         assertTrue(publishCommand.executeCalls.none { it.event == Event.MESSAGE_REQUIRE_ANSWER })
         assertTrue(publishCommand.executeCalls.none { it.event == Event.ANSWER_MESSAGE })
         assertTrue(publishCommand.executeCalls.none { it.event == Event.NEWS_DIGEST_REQUESTED })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["@testbot", "[club232142875|@testbot]"])
+    fun `execute routes a message that only mentions the bot to the general answer`(messageText: String) {
+        val publishCommand = FakePublishEventCommand()
+        val analyzePort = FakeAnalyzeMessageOutputPort().apply {
+            response = analysis(0.0, MessageIntent.PROFILE)
+        }
+        val usecase = createUsecase(publishCommand, analyzePort, requiresAnswer = true)
+        val request = FakeMessageNewInputPortProvider.createRequest(
+            incomingMessage(messageText = FakeVoProvider.createMessageText(messageText)),
+        )
+
+        usecase.execute(request)
+
+        assertEquals(1, analyzePort.executeCalls.size)
+        assertEquals(1, publishCommand.executeCalls.size)
+        val published = publishCommand.executeCalls.single()
+        assertEquals(Event.MESSAGE_REQUIRE_ANSWER, published.event)
+        assertSame(request.message, published.payload.value)
+        assertTrue(publishCommand.executeCalls.none { it.event == Event.PROFILE_REQUESTED })
+        assertTrue(publishCommand.executeCalls.none { it.event == Event.ANSWER_MESSAGE })
     }
 
     @ParameterizedTest

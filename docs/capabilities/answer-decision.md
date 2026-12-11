@@ -78,8 +78,15 @@ Kill-switch'и останавливают вызов decision-модели и PI
 `help`/`news`/`profile`/`general`): `profile` требует просьбы сведений о конкретном человеке или группе
 этого чата и прямо исключает вопросы о боте и о явлениях, вещах, программах, событиях, погоде и новостях
 чата; `general` описывает обычный вопрос, мнение и болтовню. Если модель всё же выбрала `profile`, а
-`profile-dossier` не нашёл адресата по имени, capability публикует `MESSAGE_REQUIRE_ANSWER` — отвечает
+`profile-dossier` не нашёл адресата по имени, capability публикует `MESSAGE_REQUIRE_ANSWER` - отвечает
 обычная ветка `ai-answer` (ADR 2026-11-19-profile-intent-false-positives).
+
+Сообщение, в котором после удаления собственных упоминаний бота не остаётся ни букв, ни цифр (например,
+`@simarel` или `[club232142875|@simarel]`), получает `general` детерминированно, ещё до вероятностного
+интента (`MessageText.isBotMentionOnly`). Упоминание бота в начале обычной фразы (`@simarel, что
+нового?`) правило не срабатывает: интент по-прежнему решает модель или `/help`. Так одиночный пинг бота
+не уходит в `profile` и не даёт «Не удалось собрать профиль...» на цитируемый вопрос (ADR
+2026-12-11-bare-bot-mention-not-profile).
 
 Точные `/help` и `/помощь` (trim, без учёта регистра, без аргументов) распознаются детерминированно на
 интент-этапе — после `requiredAnswer`, до ленивого вызова модели; `/help` и `/помощь` с аргументами или
@@ -113,7 +120,7 @@ fail-open), интент-этап делает ровно один ленивы�
 | домен: `jailbreakProbability` и валидация `[0,1]` | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/domain/decision/DecisionAnalysis.kt:7-43`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/domain/decision/DecisionAnalysis.kt#L7-L43) |
 | правила решения | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt:22-33`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L22-L33) |
 | справка: текст и подстановка `vk.bot.mention` | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/help/BuildHelpTextCommand.kt:10-36`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/help/BuildHelpTextCommand.kt#L10-L36) |
-| точная команда `/help`/`/помощь` и граница «с аргументами → `GENERAL`» | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt:10-35`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt#L10-L35) |
+| точная команда `/help`/`/помощь`, граница «с аргументами → `GENERAL`» и детерминированный `GENERAL` для одиночного упоминания бота | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt:10-55`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt#L10-L55), [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt:17-46`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt#L17-L46) |
 | предикаты человека и группового чата | [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/FromId.kt:16-18`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/FromId.kt#L16-L18), [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/PeerId.kt:15-17`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/PeerId.kt#L15-L17) |
 
 Конфигурация: `vk.bot.id`, `vk.bot.mention`, `decision.spam-threshold`, `decision.spam-reply.enabled`,
@@ -183,6 +190,10 @@ decision-этап. WARNING при отказе содержит только `pe
   просьба сведений о конкретном участнике чата, вопросы о боте и о явлениях отнесены к `general`;
   нерезолвленный в `profile-dossier` адресат уходит в `MESSAGE_REQUIRE_ANSWER`; `Amends`
   ADR 2026-11-09-decision-runtime-spam-policy и ADR 2026-11-10-profile-dossier.
+- ADR 2026-12-11-bare-bot-mention-not-profile — сообщение без содержания после удаления собственных
+  упоминаний бота получает детерминированный `general` и `MESSAGE_REQUIRE_ANSWER`; `profile-dossier`
+  не строит досье по цитате; `Amends` ADR 2026-11-19-profile-intent-false-positives и ADR
+  2026-11-10-profile-dossier.
 
 ## Acceptance criteria
 
@@ -299,6 +310,20 @@ decision-этап. WARNING при отказе содержит только `pe
   [`src/processor/src/test/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInputTest.kt`](../../src/processor/src/test/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInputTest.kt)
   (`execute routes profile to exactly one PROFILE_REQUESTED`,
   `execute does not route a ready analysis when no answer is required`).
+- **AC-answer-decision-20** — КОГДА `messageText` после удаления собственных упоминаний бота
+  (`vk.bot.id`, `vk.group.id`, `vk.bot.mention` в формах `[idN|label]`, `[clubN|label]`, `[publicN|label]`,
+  `idN`/`clubN`/`publicN` или `vk.bot.mention`) не содержит ни букв, ни цифр, СИСТЕМА ДОЛЖНА вернуть
+  `GENERAL` детерминированно, не используя вероятностный интент, и при `requiredAnswer=true`
+  опубликовать ровно один `MESSAGE_REQUIRE_ANSWER`, а не `PROFILE_REQUESTED`; упоминание бота внутри
+  обычной фразы правило не срабатывает. Tests:
+  [`src/processor/src/test/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInputTest.kt`](../../src/processor/src/test/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInputTest.kt)
+  (`execute routes a message that only mentions the bot to the general answer`),
+  [`src/processor/src/test/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommandTest.kt`](../../src/processor/src/test/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommandTest.kt)
+  (`execute returns GENERAL for a message that is only the bot mention`,
+  `execute returns null when the bot mention is part of a request`),
+  [`src/share/src/test/kotlin/com/simarel/vkbot/share/domain/vo/MessageTextTest.kt`](../../src/share/src/test/kotlin/com/simarel/vkbot/share/domain/vo/MessageTextTest.kt)
+  (`isBotMentionOnly returns true for a message that is only the bot mention`,
+  `isBotMentionOnly returns false when the bot mention is part of a request`).
 
 ## Пробелы приёмки
 

@@ -271,6 +271,8 @@ NEWS_DIGEST_REQUESTED → ai/NewsDigestRequestedEventProcessor
 ```
 PROFILE_REQUESTED → ai/ProfileRequestedEventProcessor
     → ProcessProfileUsecase → ProcessProfileCommandImpl
+    → MessageText.isBotMentionOnly: сообщение из одного упоминания бота
+        → MESSAGE_REQUIRE_ANSWER → ai/MessageRequireAnswerEventProcessor → ANSWER_MESSAGE
     → ProfileTargetResolver: mention id/club/public → пересылка → «обо мне»/«про меня»
         → имя среди сохранённых профилей авторов этого peer_id
         → имя не совпало → MESSAGE_REQUIRE_ANSWER → ai/MessageRequireAnswerEventProcessor → ANSWER_MESSAGE
@@ -284,6 +286,11 @@ PROFILE_REQUESTED → ai/ProfileRequestedEventProcessor
 
 - `ProfileRequestedEventProcessor.process` ([`ProfileRequestedEventProcessor.kt:17-20`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/input/event/ProfileRequestedEventProcessor.kt#L17-L20)) читает доменный
   `Message` из JSON и передаёт его в `ProcessProfileInputPort`; use case — тонкий делегат команды.
+- **Сообщение без запроса.** Если после удаления собственных упоминаний бота в тексте нет ни букв, ни
+  цифр (`MessageText.isBotMentionOnly`), команда публикует ровно один `MESSAGE_REQUIRE_ANSWER` и не
+  читает авторов чата, профили и знания. Цитируемый вопрос остаётся в `forwardedMessages` и попадает в
+  контекст `ai-answer`; пользователь получает ответ на цитату, а не «Не удалось собрать профиль...»
+  (ADR 2026-12-11-bare-bot-mention-not-profile).
 - **Резолв адресата — детерминированный домен.** Приоритет строгий: один mention `id`/`club`/`public`,
   затем последнее пересланное сообщение с `fromId ≠ vk.bot.id`, затем «обо мне»/«про меня» (автор
   сообщения), затем фраза имени среди сохранённых профилей авторов этого `peer_id`. Один кандидат —
@@ -313,7 +320,8 @@ PROFILE_REQUESTED → ai/ProfileRequestedEventProcessor
   LLM.
 - **Запись.** В БД ничего не пишется: у команды нет write-портов; live-профиль не сохраняется; знания в
   `vk_user_profiles` не пишутся; ровно один `ANSWER_MESSAGE` с `responseTo = исходное Message` (или ровно
-  один `MESSAGE_REQUIRE_ANSWER` с исходным `Message` при нерезолвленном адресате). Ошибки
+  один `MESSAGE_REQUIRE_ANSWER` с исходным `Message` при нерезолвленном адресате или сообщении без
+  запроса). Ошибки
   чтения и публикации не перехватываются — уходят в retry-лестницу брокера; единственное исключение —
   опциональное чтение знаний: сбой `FindUserKnowledgePort` даёт WARNING без значений и досье без секции
   (ADR 2026-11-11-profile-knowledge-overlay, `Amends` ADR 2026-11-10-profile-dossier).

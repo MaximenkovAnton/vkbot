@@ -83,6 +83,10 @@ class ProcessProfileCommandImpl(
         request: ProcessProfileCommand.ProcessProfileRequest,
     ): ProcessProfileCommand.ProcessProfileResponse {
         val message = request.message
+        if (message.messageText.isBotMentionOnly(botId, botMention, groupId)) {
+            requestGeneralAnswer(message)
+            return ProcessProfileCommand.ProcessProfileResponse
+        }
         val authors = findChatAuthorsPort.execute(FindChatAuthorsPort.Request(message.peerId)).authors
         when (val resolution = resolve(message, authors)) {
             is ProfileTargetResolver.Resolution.Resolved -> answer(message, resolution, authors)

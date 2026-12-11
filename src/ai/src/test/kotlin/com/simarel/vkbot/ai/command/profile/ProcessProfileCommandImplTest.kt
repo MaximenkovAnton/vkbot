@@ -812,17 +812,40 @@ class ProcessProfileCommandImplTest {
             "[id9000001|@simarel]",
             "[id7600009|@simarel]",
             "[club232142875|@community]",
+            "@simarel",
         ],
     )
-    fun `ignores a mention of the bot itself`(text: String) {
+    fun `routes a mention of the bot itself to the general answer`(text: String) {
         val message = message(text)
         val publish = FakePublishEventCommand()
         val generation = RecordingProfileAnswerGenerationPort()
+        val chatAuthors = RecordingFindChatAuthorsPort()
 
-        command(publish = publish, generation = generation)
+        command(publish = publish, chatAuthors = chatAuthors, generation = generation)
             .execute(FakeProfileProvider.createProcessProfileCommandRequest(message))
 
-        assertSingleAnswer(publish, NO_TARGET_REPLY, message)
+        assertSingleGeneralAnswerRequest(publish, message)
+        assertNoGeneration(generation)
+        assertTrue(chatAuthors.requests.isEmpty())
+    }
+
+    @Test
+    fun `routes a bare bot mention on a replied question to the general answer`() {
+        val repliedQuestion = message(
+            "а если ему на призывной комиссии в январе скажут, что годен, он сможет получить отсрочку?",
+            fromId = 7600002,
+        )
+        val message = message("[club232142875|@simarel]", forwardedMessages = listOf(repliedQuestion))
+        val publish = FakePublishEventCommand()
+        val generation = RecordingProfileAnswerGenerationPort()
+        val chatAuthors = RecordingFindChatAuthorsPort(
+            listOf(FakeModelProvider.createChatAuthor(fromId = 7600002)),
+        )
+
+        command(publish = publish, chatAuthors = chatAuthors, generation = generation)
+            .execute(FakeProfileProvider.createProcessProfileCommandRequest(message))
+
+        assertSingleGeneralAnswerRequest(publish, message)
         assertNoGeneration(generation)
     }
 

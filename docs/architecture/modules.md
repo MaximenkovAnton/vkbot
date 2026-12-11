@@ -225,8 +225,8 @@ Test-scope рёбра (не входят в production-граф, разреше�
   (вертикаль `profile-dossier`: детерминированный резолв адресата, чтение сохранённого профиля VK,
   статистики и истории, LLM-текст), текст поздравлений, OCR-команда,
   веб-инструменты Vane; потребление `MESSAGE_REQUIRE_ANSWER`/`SUMMARY_REQUESTED`/`NEWS_DIGEST_REQUESTED`/
-  `PROFILE_REQUESTED`, публикация `ANSWER_MESSAGE` и — при нерезолвленном адресате `profile-dossier` —
-  `MESSAGE_REQUIRE_ANSWER`; in-process `GenerateGreetingTextPort` для
+  `PROFILE_REQUESTED`, публикация `ANSWER_MESSAGE` и — при нерезолвленном адресате или сообщении без
+  запроса `profile-dossier` — `MESSAGE_REQUIRE_ANSWER`; in-process `GenerateGreetingTextPort` для
   `greetings`. Вертикаль `user-knowledge` (R2a): консюмер `USER_KNOWLEDGE_REQUESTED`, батч, один
   LLM-вызов, валидация, запись через порты R1a, курсор и события сводок. Модуль импортирует только
   `share`.
@@ -267,9 +267,11 @@ Test-scope рёбра (не входят в production-граф, разреше�
     `{config:aiNewsDigestSystemprompt}`, 3 попытки, `NewsDigestGenerationException`),
     `MessageAuthorFormatter` — общий форматтер авторов (`GenerateSummaryCommandImpl` и сводка);
   - досье об участнике (`profile-dossier`): `ProfileRequestedEventProcessor` →
-    `ProcessProfileUsecase` → `ProcessProfileCommandImpl` (резолв через `ProfileTargetResolver`/
-    `ProfileNameNormalizer`/`ProfileNameMatcher`, текст через `ProfileDossierFormatter`, знания из чата
-    через `FindUserKnowledgePort` и `UserKnowledgeSummaryFormatter` — секция `Из общения:`, чтения через
+    `ProcessProfileUsecase` → `ProcessProfileCommandImpl` (отсечение сообщения из одного упоминания бота
+    через `MessageText.isBotMentionOnly` — сразу `MESSAGE_REQUIRE_ANSWER`, затем резолв через
+    `ProfileTargetResolver`/`ProfileNameNormalizer`/`ProfileNameMatcher`, текст через
+    `ProfileDossierFormatter`, знания из чата через `FindUserKnowledgePort` и
+    `UserKnowledgeSummaryFormatter` — секция `Из общения:`, чтения через
     `FindChatAuthorsPort`/`FindStoredUserStatisticsPort`/`FindStoredUserProfileHistoryPort` и live
     `GetUserProfilesBatchPort`/`GetGroupProfilesBatchPort`, ровно один `ANSWER_MESSAGE`),
     `ProfileAnswerGenerationPort` ← `ProfileAiAdapter`/`ProfileAnswerGenerator` (`@RegisterAiService` без

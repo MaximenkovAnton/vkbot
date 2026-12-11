@@ -11,17 +11,26 @@
 публикует ровно один `ANSWER_MESSAGE` с `ResponseMessage(messageText, responseTo = исходное Message)`;
 доставляет его `vk-message-send`. Если адресат по имени не найден, команда публикует ровно один
 `MESSAGE_REQUIRE_ANSWER` с исходным `Message`, и отвечает обычная ветка `ai-answer` (ADR
-2026-11-19-profile-intent-false-positives). В БД ничего не пишется: у команды нет ни одного write-порта.
+2026-11-19-profile-intent-false-positives). Сообщение, которое состоит только из собственного упоминания
+бота, тоже уходит в `ai-answer` - без чтения профилей и вызова LLM: цитируемый вопрос обрабатывает
+обычная ветка (ADR 2026-12-11-bare-bot-mention-not-profile). В БД ничего не пишется: у команды нет ни
+одного write-порта.
 
 1. **Адресат определяется детерминированным доменом**, не моделью. Порядок строгий, первый сработавший шаг
    выигрывает:
 
    | Шаг | Что ищется | Цель |
    |---|---|---|
-   | 1. Упоминания | `[idN\|label]`, `[clubN\|label]`, `[publicN\|label]` и отдельные токены `idN`/`clubN`/`publicN` (N > 0) | `User(N)` для `id`, `Group(-N)` для `club`/`public`; упоминание самого бота (его id, id сообщества или `vk.bot.mention`) отбрасывается; один id — цель, несколько — уточнение |
-   | 2. Пересылка | `forwardedMessages` с конца списка | первое пересланное сообщение с `fromId ≠ vk.bot.id`: `User` при `fromId > 0`, `Group` при `fromId < 0`; все пересылки от бота — следующий шаг |
+   | 0. Нет запроса | после удаления упоминаний бота не остаётся ни букв, ни цифр (`MessageText.isBotMentionOnly`) | не досье: ровно один `MESSAGE_REQUIRE_ANSWER`, дальше отвечает `ai-answer` |
+   | 1. Упоминания | `[idN\|label]`, `[clubN\|label]`, `[publicN\|label]` и отдельные токены `idN`/`clubN`/`publicN` (N > 0) | `User(N)` для `id`, `Group(-N)` для `club`/`public`; упоминание самого бота (его id, id сообщества или `vk.bot.mention`) отбрасывается; один id - цель, несколько - уточнение |
+   | 2. Пересылка | `forwardedMessages` с конца списка | первое пересланное сообщение с `fromId ≠ vk.bot.id`: `User` при `fromId > 0`, `Group` при `fromId < 0`; все пересылки от бота - следующий шаг |
    | 3. «Обо мне» | нормализованный текст содержит `обо мне` или `про меня` | `User(message.fromId)` |
-   | 4. Имя | остаток текста после вырезания триггеров и служебных слов | ровно один участник этого `peer_id` по сохранённому профилю — цель; несколько — уточнение; ноль — `MESSAGE_REQUIRE_ANSWER` (обычный ответ) |
+   | 4. Имя | остаток текста после вырезания триггеров и служебных слов | ровно один участник этого `peer_id` по сохранённому профилю - цель; несколько - уточнение; ноль - `MESSAGE_REQUIRE_ANSWER` (обычный ответ) |
+
+   Шаг 0 выполняется до чтения авторов чата. Он закрывает случай, когда пользователь отвечает цитатой на
+   чужой вопрос и пишет только `@simarel`: это просьба ответить на цитату, а не запрос досье. Цитата
+   остаётся в `forwardedMessages` и попадает в контекст `ai-answer` (ADR
+   2026-12-11-bare-bot-mention-not-profile).
 
    Ноль совпадений по имени при отсутствии mention, пересылки и «обо мне»/«про меня» означает, что
    запрос, вероятно, не про профиль: команда публикует `MESSAGE_REQUIRE_ANSWER` с исходным `Message`,
@@ -91,7 +100,8 @@
 | Точка входа | Где в коде |
 |---|---|
 | `PROFILE_REQUESTED` из `all-events-queue`: разбор `Message` и вызов входного порта | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/input/event/ProfileRequestedEventProcessor.kt:12-22`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/input/event/ProfileRequestedEventProcessor.kt#L12-L22) |
-| сценарий, резолв адресата, сборка досье (или fallback в `ai-answer`) и ровно одна публикация | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImpl.kt:82-334`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImpl.kt#L82-L334) |
+| сценарий, резолв адресата, сборка досье (или fallback в `ai-answer`) и ровно одна публикация | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImpl.kt:82-340`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImpl.kt#L82-L340) |
+| признак «в сообщении нет ничего, кроме упоминания бота» | [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt:17-46`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt#L17-L46) |
 | входной порт и тонкий use case | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/port/input/profile/ProcessProfileInputPort.kt:8-18`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/port/input/profile/ProcessProfileInputPort.kt#L8-L18), [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/usecase/profile/ProcessProfileUsecase.kt:10-20`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/usecase/profile/ProcessProfileUsecase.kt#L10-L20) |
 | резолв адресата: mentions, пересылка, «обо мне» | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileTargetResolver.kt:15-111`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileTargetResolver.kt#L15-L111) |
 | вырезание фразы имени и сопоставление с участниками | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileNameNormalizer.kt:3-59`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileNameNormalizer.kt#L3-L59), [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileNameMatcher.kt:11-45`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileNameMatcher.kt#L11-L45) |
@@ -108,7 +118,7 @@
 | Ключ | Значение / env | Эффект |
 |---|---|---|
 | `aiProfileSystemprompt` | `${AI_PROFILE_SYSTEM_PROMPT:Ты — помощник, который собирает короткое человекочитаемое досье об участнике чата по данным ниже. Пиши по-русски, только по переданным данным, не выдумывай и не раскрывай служебные id, телефоны и контакты.}` | system-сообщение `ProfileAnswerGenerator`; ключ объявлен в [`src/app/src/main/resources/application.yml`](../../src/app/src/main/resources/application.yml), поэтому старт не зависит от env |
-| `vk.bot.id`, `vk.bot.mention`, `vk.group.id` | `${VK_BOT_ID}`, `${VK_BOT_MENTION:@simarel}`, `${VK_GROUP_ID}` | отбрасывание упоминания бота и его пересылок при резолве |
+| `vk.bot.id`, `vk.bot.mention`, `vk.group.id` | `${VK_BOT_ID}`, `${VK_BOT_MENTION:@simarel}`, `${VK_GROUP_ID}` | отбрасывание упоминания бота и его пересылок при резолве; шаг 0 «нет запроса» для сообщения из одного упоминания |
 | `statistics.timezone` | `${STATISTICS_TIMEZONE:Europe/Minsk}` | зона дат в тексте досье (существующий ключ; тот же, что у статистики) |
 
 Новых обязательных env нет. Kill-switch у возможности нет: она always-on, как `chat-news-digest`; откат —
@@ -201,6 +211,9 @@ forward от бота) — named gap, а не дефект досье. Если 
 - ADR 2026-11-19-profile-intent-false-positives — fallback ветки `profile` при нерезолвленном адресате:
   `MESSAGE_REQUIRE_ANSWER` вместо «не нашёл», уточнения `Ambiguous`/`NoTarget` не меняются; `Amends`
   ADR 2026-11-10-profile-dossier и рубрику `intent` ADR 2026-11-09-decision-runtime-spam-policy.
+- ADR 2026-12-11-bare-bot-mention-not-profile — сообщение без содержания после удаления собственных
+  упоминаний бота публикует `MESSAGE_REQUIRE_ANSWER` до чтения профилей; цитату обрабатывает
+  `ai-answer`; `Amends` ADR 2026-11-19-profile-intent-false-positives и ADR 2026-11-10-profile-dossier.
 
 ## Acceptance criteria
 
@@ -277,14 +290,17 @@ forward от бота) — named gap, а не дефект досье. Если 
   `event()` ДОЛЖЕН вернуть `Event.PROFILE_REQUESTED`. Test:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/input/event/ProfileRequestedEventProcessorTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/input/event/ProfileRequestedEventProcessorTest.kt)
   (`parses the message payload and calls the input port`, `declares the PROFILE_REQUESTED event`).
-- **AC-profile-dossier-11** — КОГДА единственный mention в тексте — собственный mention бота (label равен
-  `vk.bot.mention`, или id равен `vk.bot.id`, или `-id` равен `vk.group.id`), СИСТЕМА ДОЛЖНА отбросить его
-  как цель и опубликовать «Уточните, о ком речь: имя, @упоминание, id или пересланное сообщение.» без
-  вызова LLM; КОГДА форматтер собирает текст досье, СИСТЕМА ДОЛЖНА рендерить только allowlist-ключи
+- **AC-profile-dossier-11** — КОГДА после удаления собственных упоминаний бота (label равен
+  `vk.bot.mention`, или id равен `vk.bot.id`, или `-id` равен `vk.group.id`, в формах `[idN|label]`,
+  `[clubN|label]`, `[publicN|label]`, `idN`/`clubN`/`publicN` и `vk.bot.mention`) в тексте не остаётся ни
+  букв, ни цифр, СИСТЕМА ДОЛЖНА опубликовать ровно один `MESSAGE_REQUIRE_ANSWER` с исходным `Message`,
+  не читать профили и не вызывать LLM; это же правило работает, когда сообщение является ответом-цитатой
+  на чужой вопрос; КОГДА форматтер собирает текст досье, СИСТЕМА ДОЛЖНА рендерить только allowlist-ключи
   `details` с русскими подписями и НЕ рендерить `mobile_phone`, `home_phone`, `counters`, `connections`,
   неизвестные ключи и VK-id, пропускать пустые секции и записи истории без известных полей. Tests:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImplTest.kt)
-  (`ignores a mention of the bot itself`),
+  (`routes a mention of the bot itself to the general answer`,
+  `routes a bare bot mention on a replied question to the general answer`),
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileDossierFormatterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileDossierFormatterTest.kt)
   (`renders allowlisted details and skips phones and unknown keys`, `omits empty sections`).
 - **AC-profile-dossier-12** — КОГДА изменение доставлено, СИСТЕМА ДОЛЖНА содержать этот capability-файл со
