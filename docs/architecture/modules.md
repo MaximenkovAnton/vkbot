@@ -225,8 +225,8 @@ Test-scope рёбра (не входят в production-граф, разреше�
   (вертикаль `profile-dossier`: детерминированный резолв адресата, чтение сохранённого профиля VK,
   статистики и истории, LLM-текст), текст поздравлений, OCR-команда,
   веб-инструменты Vane; потребление `MESSAGE_REQUIRE_ANSWER`/`SUMMARY_REQUESTED`/`NEWS_DIGEST_REQUESTED`/
-  `PROFILE_REQUESTED`, публикация `ANSWER_MESSAGE` и — при нерезолвленном адресате или сообщении без
-  запроса `profile-dossier` — `MESSAGE_REQUIRE_ANSWER`; in-process `GenerateGreetingTextPort` для
+  `PROFILE_REQUESTED`, публикация `ANSWER_MESSAGE` и — при нерезолвленном адресате, сообщении без
+  запроса или отказе LLM досье `profile-dossier` — `MESSAGE_REQUIRE_ANSWER`; in-process `GenerateGreetingTextPort` для
   `greetings`. Вертикаль `user-knowledge` (R2a): консюмер `USER_KNOWLEDGE_REQUESTED`, батч, один
   LLM-вызов, валидация, запись через порты R1a, курсор и события сводок. Модуль импортирует только
   `share`.

@@ -708,7 +708,7 @@ class ProcessProfileCommandImplTest {
     }
 
     @Test
-    fun `publishes the fallback when the model fails and logs no PII`() {
+    fun `routes the profile to the general answer when the model fails and logs no PII`() {
         val message = message("что ты знаешь о [id7600001|@pasha]")
         val publish = FakePublishEventCommand()
         val generation = RecordingProfileAnswerGenerationPort(
@@ -739,13 +739,12 @@ class ProcessProfileCommandImplTest {
                 logged.message,
             )
             assertEquals(Level.SEVERE, logged.level)
+            assertFalse(logged.message.contains("Паша"))
+            assertFalse(logged.message.contains("Минск"))
+            assertFalse(logged.message.contains(message.messageText.value))
         }
 
-        val published = publishedText(publish)
-        assertEquals("Не удалось собрать профиль. Попробуйте позже.", published)
-        assertFalse(published.contains("Паша"))
-        assertFalse(published.contains("Минск"))
-        assertFalse(published.contains(message.messageText.value))
+        assertSingleGeneralAnswerRequest(publish, message)
         assertEquals(1, generation.requests.size)
     }
 

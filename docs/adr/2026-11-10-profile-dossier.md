@@ -5,7 +5,10 @@
 - **Supersedes:** —
 - **Amended by:** ADR 2026-11-11-profile-knowledge-overlay — секция `Из общения:` из знаний чата и
   fail-open опционального чтения знаний (единственное исключение из правила «ошибки чтения и публикации
-  не перехватываются» ниже).
+  не перехватываются» ниже); ADR 2026-11-19-profile-intent-false-positives — fallback при
+  нерезолвленном адресате; ADR 2026-12-11-bare-bot-mention-not-profile — сообщение без запроса уходит в
+  `ai-answer`; ADR 2026-12-11-profile-llm-failure-general-answer — отказ LLM досье уходит в обычный
+  ответ вместо фиксированного текста.
 
 ## Контекст
 

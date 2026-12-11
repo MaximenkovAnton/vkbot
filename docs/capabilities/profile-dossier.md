@@ -74,12 +74,15 @@
 6. **LLM пишет только текст.** Один вызов `ProfileAnswerGenerationPort` с вопросом (исходный текст
    сообщения) и готовым текстом досье; system-сообщение — из `aiProfileSystemprompt`. Адаптер делает три
    попытки (пустой или пробельный ответ — неудачная попытка), после третьей бросает
-   `ProfileGenerationException` со статусом `EXTERNAL_FAILURE`; команда ловит только её, публикует
-   фиксированный фолбэк и пишет ERROR только с `peerId` и простым именем класса исключения.
+   `ProfileGenerationException` со статусом `EXTERNAL_FAILURE`; команда ловит только её, пишет ERROR
+   только с `peerId` и простым именем класса исключения и публикует `MESSAGE_REQUIRE_ANSWER` с исходным
+   `Message`. Дальше отвечает обычная ветка `ai-answer` (ADR
+   2026-12-11-profile-llm-failure-general-answer).
 7. **Запись отсутствует.** Live-профиль, запрошенный через `GetUserProfilesBatchPort`/
    `GetGroupProfilesBatchPort`, не сохраняется; `messages`, профили, история, статистика и знания только
-   читаются. `SUMMARY_REQUESTED`/`SUMMARY_READY` не публикуются. При нерезолвленном адресате публикуется
-   `MESSAGE_REQUIRE_ANSWER` (fallback в `ai-answer`) вместо `ANSWER_MESSAGE`.
+   читаются. `SUMMARY_REQUESTED`/`SUMMARY_READY` не публикуются. При нерезолвленном адресате и при
+   отказе LLM досье публикуется `MESSAGE_REQUIRE_ANSWER` (fallback в `ai-answer`) вместо
+   `ANSWER_MESSAGE`.
 
 Неоднозначность решается одним сообщением, состояние «жду уточнение» не запоминается: следующий запрос
 резолвится заново. Уточнение перечисляет не больше 10 кандидатов в порядке первого появления или
@@ -90,7 +93,7 @@
 | Несколько кандидатов | `Уточните, о ком речь: 1) Имя Фамилия (@screen, id7600001); 2) …. Напишите полное имя или упоминание.` — не больше 10; без профиля — `N) id<fromId>` |
 | Цель не определена | `Уточните, о ком речь: имя, @упоминание, id или пересланное сообщение.` |
 | Профиль недоступен | `Профиль недоступен.` |
-| LLM отказал | `Не удалось собрать профиль. Попробуйте позже.` |
+| LLM отказал | Не фиксированный текст: `MESSAGE_REQUIRE_ANSWER` с исходным `Message`, отвечает `ai-answer`; ERROR без PII |
 
 Если фраза имени не совпала ни с кем, досье не отвечает вовсе: команда публикует ровно один
 `MESSAGE_REQUIRE_ANSWER` с исходным `Message`, и обычный ответ строит `ai-answer`.
@@ -161,7 +164,7 @@ forward от бота) — named gap, а не дефект досье. Если 
 | Общее | Кто ещё использует | Владелец |
 |---|---|---|
 | событие `PROFILE_REQUESTED` и payload — доменный `Message` | producer — `answer-decision`; имя и routing key — `event-dispatch` | `answer-decision` (producer), `event-dispatch` (каталог `Event`) |
-| событие `MESSAGE_REQUIRE_ANSWER` с исходным `Message` | producer — `profile-dossier` при нерезолвленном адресате; consumer — `ai-answer` | `answer-decision` (событие), `profile-dossier` (fallback-ветка) |
+| событие `MESSAGE_REQUIRE_ANSWER` с исходным `Message` | producer — `profile-dossier` при нерезолвленном адресате и при отказе LLM досье; consumer — `ai-answer` | `answer-decision` (событие), `profile-dossier` (fallback-ветка) |
 | событие `ANSWER_MESSAGE`, payload `ResponseMessage` | consumer — `vk-message-send`; producers — `ai-answer`, `answer-decision`, `chat-news-digest`, `profile-dossier` | `ai-answer` (контракт/payload не меняется) |
 | `PublishEventCommand`/`PublishEventOutputPort` | все публикующие возможности | `event-dispatch` |
 | `FindChatAuthorsPort`, `FindStoredUserStatisticsPort`, `FindStoredUserProfileHistoryPort` | реализация — `persistence`, потребитель — `ai` | `message-storage` (реализация и схема) |
@@ -214,6 +217,9 @@ forward от бота) — named gap, а не дефект досье. Если 
 - ADR 2026-12-11-bare-bot-mention-not-profile — сообщение без содержания после удаления собственных
   упоминаний бота публикует `MESSAGE_REQUIRE_ANSWER` до чтения профилей; цитату обрабатывает
   `ai-answer`; `Amends` ADR 2026-11-19-profile-intent-false-positives и ADR 2026-11-10-profile-dossier.
+- ADR 2026-12-11-profile-llm-failure-general-answer — отказ LLM досье после трёх попыток публикует
+  `MESSAGE_REQUIRE_ANSWER` вместо фиксированного «Не удалось собрать профиль»; `Amends`
+  ADR 2026-11-10-profile-dossier.
 
 ## Acceptance criteria
 
@@ -272,11 +278,12 @@ forward от бота) — named gap, а не дефект досье. Если 
   [`src/app/src/test/kotlin/com/simarel/vkbot/integration/ProfileCommandIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/ProfileCommandIntegrationTest.kt)
   (`answer is built from the stored dossier and writes nothing`).
 - **AC-profile-dossier-8** — КОГДА LLM-порт отказал после 3 попыток (включая пустой ответ), СИСТЕМА
-  ДОЛЖНА опубликовать «Не удалось собрать профиль. Попробуйте позже.», записать ERROR только с `peerId` и
-  простым именем класса и не пробрасывать исключение в брокер; `ProfileAiAdapter` после 3 неудач ДОЛЖЕН
-  бросить `ProfileGenerationException` со статусом `EXTERNAL_FAILURE`. Tests:
+  ДОЛЖНА записать ERROR только с `peerId` и простым именем класса и опубликовать ровно один
+  `MESSAGE_REQUIRE_ANSWER` с исходным `Message`, не публиковать `ANSWER_MESSAGE` с ошибкой и не
+  пробрасывать исключение в брокер; `ProfileAiAdapter` после 3 неудач ДОЛЖЕН бросить
+  `ProfileGenerationException` со статусом `EXTERNAL_FAILURE`. Tests:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/profile/ProcessProfileCommandImplTest.kt)
-  (`publishes the fallback when the model fails and logs no PII`),
+  (`routes the profile to the general answer when the model fails and logs no PII`),
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/profile/ProfileAiAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/profile/ProfileAiAdapterTest.kt)
   (`execute retries three times and rethrows`, `execute treats a blank answer as a failed attempt`).
 - **AC-profile-dossier-9** — КОГДА у определённого пользователя нет сохранённого профиля, СИСТЕМА ДОЛЖНА

@@ -153,7 +153,7 @@ decision-этап. WARNING при отказе содержит только `pe
 |---|---|---|
 | доменное `Message` | `vk-long-poll` (producer), `message-storage`, `ai-answer` | `vk-long-poll` |
 | `DecisionAnalysis` (включая `jailbreakProbability`), `MessageClass`, `MessageIntent`, контракт четырёх вопросов | тесты `processor` и [`src/app`](../../src/app), внешний System One | `processor` (decision-клиент, ADR 2026-11-08-decision-model-langchain4j, ADR 2026-11-09-decision-runtime-spam-policy, ADR 2026-11-10-decision-jailbreak-detection) |
-| событие `MESSAGE_REQUIRE_ANSWER` | `ai-answer` (consumer); producer — `answer-decision` (ветка `general`), `profile-dossier` (fallback при нерезолвленном адресате) | `answer-decision` (событие), `profile-dossier` (fallback) |
+| событие `MESSAGE_REQUIRE_ANSWER` | `ai-answer` (consumer); producer — `answer-decision` (ветка `general`), `profile-dossier` (fallback при нерезолвленном адресате и при отказе LLM досье) | `answer-decision` (событие), `profile-dossier` (fallback) |
 | событие `NEWS_DIGEST_REQUESTED` | consumer — `chat-news-digest` (сводка «что нового») | producer и payload — `answer-decision`; имя и routing key — `event-dispatch` |
 | событие `PROFILE_REQUESTED` | consumer — `profile-dossier` (досье об участнике чата) | producer и payload — `answer-decision` (ветка `profile`); имя и routing key — `event-dispatch` |
 | событие `ANSWER_MESSAGE`, payload `ResponseMessage` | `vk-message-send` (consumer); producers — `ai-answer` и `answer-decision` (спам, jailbreak и справка) | `ai-answer` (контракт/payload не меняется) |
@@ -194,6 +194,9 @@ decision-этап. WARNING при отказе содержит только `pe
   упоминаний бота получает детерминированный `general` и `MESSAGE_REQUIRE_ANSWER`; `profile-dossier`
   не строит досье по цитате; `Amends` ADR 2026-11-19-profile-intent-false-positives и ADR
   2026-11-10-profile-dossier.
+- ADR 2026-12-11-profile-llm-failure-general-answer — отказ LLM досье после трёх попыток публикует
+  `MESSAGE_REQUIRE_ANSWER` вместо фиксированного «Не удалось собрать профиль»; `Amends`
+  ADR 2026-11-10-profile-dossier.
 
 ## Acceptance criteria
 

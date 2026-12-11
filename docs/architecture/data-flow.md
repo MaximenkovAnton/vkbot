@@ -314,10 +314,10 @@ PROFILE_REQUESTED → ai/ProfileRequestedEventProcessor
   VK-значение в `Профиль:`, значение из чата в `Из общения:`.
 - **LLM и ответ.** `ProfileAnswerGenerator` (`@RegisterAiService` без инструментов и памяти, system-промпт
   `{config:aiProfileSystemprompt}`) + `ProfileAiAdapter` — ровно три попытки, пустой ответ считается
-  неудачей; после третьей — `ProfileGenerationException`. Команда публикует фиксированный текст «Не
-  удалось собрать профиль. Попробуйте позже.» и пишет ERROR только с `peerId` и простым именем класса
-  исключения (без текста/PII). Если профиль не получен ни из БД, ни из VK — «Профиль недоступен.» без
-  LLM.
+  неудачей; после третьей — `ProfileGenerationException`. Команда пишет ERROR только с `peerId` и
+  простым именем класса исключения (без текста/PII) и публикует `MESSAGE_REQUIRE_ANSWER` с исходным
+  `Message`; отвечает обычная ветка `ai-answer` (ADR 2026-12-11-profile-llm-failure-general-answer).
+  Если профиль не получен ни из БД, ни из VK — «Профиль недоступен.» без LLM.
 - **Запись.** В БД ничего не пишется: у команды нет write-портов; live-профиль не сохраняется; знания в
   `vk_user_profiles` не пишутся; ровно один `ANSWER_MESSAGE` с `responseTo = исходное Message` (или ровно
   один `MESSAGE_REQUIRE_ANSWER` с исходным `Message` при нерезолвленном адресате или сообщении без
@@ -696,7 +696,7 @@ greetings.cron (по умолчанию 0 0 0 * * ?), зона greetings.timezon
 | Изоляция профилей | [`FetchUserProfileCommandImpl.kt:67-107`](../../src/persistence/src/main/kotlin/com/simarel/vkbot/persistence/command/fetchuserprofile/FetchUserProfileCommandImpl.kt#L67-L107) | сбой VK при получении профилей не отменяет сохранение сообщения |
 | Повтор AI-саммари | [`SummarizationAiAdapter.kt:10-40`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/summarization/SummarizationAiAdapter.kt#L10-L40) | 3 попытки внутри одного события |
 | Повтор LLM-сводки «что нового» | `NewsDigestAiAdapter` | 3 попытки внутри одного события; финальный отказ — фолбэк-ответ, не retry брокера |
-| Повтор LLM-досье «профиль» | `ProfileAiAdapter` | 3 попытки внутри одного события; финальный отказ — фолбэк-ответ «Не удалось собрать профиль. Попробуйте позже.», не retry брокера |
+| Повтор LLM-досье «профиль» | `ProfileAiAdapter` | 3 попытки внутри одного события; финальный отказ — `MESSAGE_REQUIRE_ANSWER` в обычный ответ `ai-answer`, не фиксированный текст и не retry досье |
 | Детерминированный `random_id` | [`MessageSendUsecase.kt:36-38`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/message/MessageSendUsecase.kt#L36-L38) | ответ на входящее получает `random_id` из inbox id, поэтому повторная отправка того же ответа даёт тот же `random_id`; synthetic и старые события — прежний SHA-256 |
 
 ## Известные ограничения (не скрывать)
