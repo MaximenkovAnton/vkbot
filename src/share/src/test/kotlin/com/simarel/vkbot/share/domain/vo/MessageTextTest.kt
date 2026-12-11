@@ -4,6 +4,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+
+private const val BOT_ID = 9_000_001L
+private const val BOT_MENTION = "@simarel"
+private const val GROUP_ID = 232_142_875L
 
 class MessageTextTest {
 
@@ -77,5 +83,37 @@ class MessageTextTest {
 
         // Then
         assertFalse(result)
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "@simarel",
+            " @simarel ",
+            "@SIMAREL",
+            "@simarel!",
+            "[club232142875|@simarel]",
+            "[id9000001|@bot]",
+            "[club232142875|@community]",
+            "club232142875",
+        ],
+    )
+    fun `isBotMentionOnly returns true for a message that is only the bot mention`(value: String) {
+        assertTrue(MessageText.of(value).isBotMentionOnly(BOT_ID, BOT_MENTION, GROUP_ID))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "",
+            "   ",
+            "@simarel привет",
+            "@simarel, что нового?",
+            "что ты знаешь о @simarel",
+            "[id7600001|@pasha] @simarel",
+        ],
+    )
+    fun `isBotMentionOnly returns false when the bot mention is part of a request`(value: String) {
+        assertFalse(MessageText.of(value).isBotMentionOnly(BOT_ID, BOT_MENTION, GROUP_ID))
     }
 }
