@@ -6,6 +6,7 @@ import com.simarel.vkbot.share.domain.model.knowledge.UserFactStatus
 import com.simarel.vkbot.testfixtures.domain.FakeModelProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.OffsetDateTime
 
@@ -74,6 +75,51 @@ class UserKnowledgeSummaryFormatterTest {
     @Test
     fun `returnsEmptyStringForEmptyInput`() {
         assertEquals("", UserKnowledgeSummaryFormatter.format(emptyList()))
+    }
+
+    @Test
+    fun `formatWithinCapsFactsAndPrefersConfirmed`() {
+        val longCandidate = fact(
+            category = UserFactCategory.INTEREST,
+            factKey = "candidate",
+            value = "к".repeat(300),
+            status = UserFactStatus.CANDIDATE,
+        )
+        val confirmed = fact(
+            category = UserFactCategory.INTEREST,
+            factKey = "confirmed",
+            value = "короткий",
+        )
+
+        val formatted = UserKnowledgeSummaryFormatter.formatWithin(listOf(longCandidate, confirmed), 400)
+
+        assertTrue(formatted.contains("короткий"), formatted)
+        assertFalse(formatted.contains("к".repeat(300)), formatted)
+        assertTrue(formatted.length <= 500, formatted.length.toString())
+    }
+
+    @Test
+    fun `formatWithinKeepsTopFactWhenItExceedsBudget`() {
+        val value = "ф".repeat(300)
+
+        val formatted = UserKnowledgeSummaryFormatter.formatWithin(
+            listOf(fact(category = UserFactCategory.INTEREST, factKey = "long", value = value)),
+            100,
+        )
+
+        assertTrue(formatted.contains(value), formatted)
+    }
+
+    @Test
+    fun `formatWithinReturnsFullFormatForNonPositiveLimit`() {
+        val facts = listOf(
+            fact(category = UserFactCategory.INTEREST, factKey = "interest_sport", value = "футбол"),
+        )
+
+        assertEquals(
+            UserKnowledgeSummaryFormatter.format(facts),
+            UserKnowledgeSummaryFormatter.formatWithin(facts, 0),
+        )
     }
 
     @Suppress("LongParameterList")

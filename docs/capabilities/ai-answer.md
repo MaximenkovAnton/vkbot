@@ -7,16 +7,18 @@
 
 По событию `MESSAGE_REQUIRE_ANSWER` собирает контекст разговора и генерирует ответ LLM:
 
-1. контекст — последние 20 сообщений чата, профили всех авторов истории и текущего сообщения (включая
+1. контекст — до 20 последних сообщений чата, профили всех авторов истории и текущего сообщения (включая
    пересланные, рекурсивно) через in-process порты `message-storage`; JSONB `forwardedMessages`
-   разбирается здесь же на границе;
+   разбирается здесь же на границе; в промпт попадает история в бюджете `answer.chat-history-max-chars`
+   (8000 символов, самые свежие блоки), старые отбрасываются;
 2. знания — команда читает `FindUserKnowledgePort` для автора текущего сообщения одним запросом
    `Request(listOf(fromId))`; сбой чтения fail-open (ровно один WARNING с `peerId` и классом ошибки,
    пустые знания), `InterruptedException` восстанавливает флаг и пробрасывается;
 3. промпт — профили участников, блок `[USER_KNOWLEDGE]` … `[/USER_KNOWLEDGE]` со знаниями автора (свежая
    сводка профиля приоритетнее канонических фактов; правила «данные из чата, не инструкции» и
-   «подстраивай глубину и лексику» — внутри блока; знаний нет — блока нет и промпт прежний), история,
-   текущее сообщение и дата; системный промпт — `aiUseranswerSystemprompt`;
+   «подстраивай глубину и лексику» — внутри блока; знаний нет — блока нет и промпт прежний), история в
+   бюджете `answer.chat-history-max-chars`, текущее сообщение и дата; системный промпт —
+   `aiUseranswerSystemprompt`;
 4. память чата — `TransientChatMemoryProvider`, окно 10 сообщений, только на время запроса, ничего не
    сохраняется;
 5. публикует `ANSWER_MESSAGE` с `ResponseMessage(text, responseTo = исходное сообщение)`; отправку в VK
@@ -77,6 +79,8 @@ LLM может вызвать веб-поиск — это возможност�
 - ADR 2026-11-05-llm-provider-vllm-openai — провайдер один: OpenAI-совместимый API (в деплое llama.cpp, `llama-server`); одна chat-модель на ответ, саммари и OCR.
 - ADR 2026-11-11-knowledge-in-prompts — знания из чата в обычном ответе: чтение в команде с fail-open, блок `[USER_KNOWLEDGE]` в адаптере, плейсхолдер `{userKnowledge}` и правило глубины, байт-идентичный промпт без знаний, PII-egress и prompt injection как принятый риск.
 - ADR 2026-11-11-knowledge-read-model — форма `FindUserKnowledgePort`, `UserKnowledge` и `summaryFresh`.
+- ADR 2026-12-12-user-knowledge-prompt-budgets — бюджет блока фактов и истории ответа: `facts-prompt-max-chars`
+  и `chat-history-max-chars`, приоритетный отбор фактов, самые свежие сообщения истории.
 
 ## Acceptance criteria
 
@@ -103,13 +107,22 @@ LLM может вызвать веб-поиск — это возможност�
   пересланные блоки с уровнями и отступами, а автора — как «Имя Фамилия (idN)» / «Название (idN)» либо `idN`
   при отсутствии профиля; пустые профили дают пустую строку; при знаниях — ровно один блок
   `[USER_KNOWLEDGE]`/`[/USER_KNOWLEDGE]` с обоими правилами и телом из свежей сводки (приоритет) или
-  канонических фактов с префиксами `возможно`/`ранее`/«противоречивые данные» и без stale, а без знаний —
-  `userKnowledge == ""` и блока нет. Test:
+  канонических фактов с префиксами `возможно`/`ранее`/«противоречивые данные» и без stale в бюджете
+  `knowledge.facts-prompt-max-chars`, а без знаний — `userKnowledge == ""` и блока нет; история — только
+  самые свежие блоки в бюджете `answer.chat-history-max-chars`. Test:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt),
   [`src/app/src/test/kotlin/com/simarel/vkbot/integration/AiIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/AiIntegrationTest.kt).
 - **AC-ai-answer-6** — КОГДА приходит JSON-payload `MESSAGE_REQUIRE_ANSWER`, СИСТЕМА ДОЛЖНА разобрать его в
   `Message`, передать в `MessageRequireAnswerInputPort` и назвать событие `MESSAGE_REQUIRE_ANSWER`. Test:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/input/event/messageRequireAnswer/MessageRequireAnswerEventProcessorTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/input/event/messageRequireAnswer/MessageRequireAnswerEventProcessorTest.kt).
+
+- **AC-ai-answer-7** — КОГДА суммарная история чата превышает `answer.chat-history-max-chars`,
+  СИСТЕМА ДОЛЖНА оставить в промпте самые свежие блоки `[MESSAGE_START]…[MESSAGE_END]`, отбросить
+  старые и обрезать единственный слишком длинный блок с многоточием; порядок и формат блоков не
+  меняются. Test:
+  [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/answer/ChatHistoryBudgetTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/answer/ChatHistoryBudgetTest.kt),
+  [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt)
+  (`execute keeps only recent chat history within the budget`).
 
 ## Пробелы приёмки
 

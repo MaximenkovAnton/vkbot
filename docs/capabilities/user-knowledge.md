@@ -210,7 +210,8 @@ PROFILE_REQUESTED → ai/ProcessProfileCommandImpl (после резолва п
 - **Секция.** `Из общения:` строится доменом досье: `summaryFresh=true` и непустой текст — сохранённая
   сводка связным текстом как есть; иначе — список фактов через единственный
   `UserKnowledgeSummaryFormatter` (заголовки категорий; `CONFIRMED` обычной строкой, `CANDIDATE` —
-  «возможно», `HISTORICAL` — «ранее:», `conflict` — «возможно, противоречивые данные»; `stale` исключён).
+  «возможно», `HISTORICAL` — «ранее:», `conflict` — «возможно, противоречивые данные»; `stale` исключён)
+  в бюджете `knowledge.facts-prompt-max-chars`.
   Источники, `factKey`, id и даты в секцию не попадают. Пустые знания или stale-факты без свежей сводки —
   секции нет, промпт прежний.
 - **Только чтение.** VK-профиль остаётся в `Профиль:`, знания — в `Из общения:`; при конфликте LLM
@@ -223,7 +224,8 @@ PROFILE_REQUESTED → ai/ProcessProfileCommandImpl (после резолва п
 
 - **AC-PROFILE-1** — КОГДА у цели есть знания из чата, СИСТЕМА ДОЛЖНА показать их секцией `Из общения:`
   после `Профиль:`: свежая сводка связным текстом, иначе список фактов с маркерами «возможно»/«ранее»/
-  «противоречивые данные»; без источников, id и дат; пусто — секции нет. Tests:
+  «противоречивые данные» в бюджете `knowledge.facts-prompt-max-chars`; без источников, id и дат;
+  пусто — секции нет. Tests:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileDossierFormatterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileDossierFormatterTest.kt)
   (`rendersFreshSummaryFromChatBelowProfile`, `fallsBackToFactListWhenSummaryIsStaleOrMissing`,
   `omitsKnowledgeSectionWithoutFreshKnowledge`, `rendersKnowledgeWithoutSourcesOrDates`).
@@ -261,7 +263,8 @@ MESSAGE_REQUIRE_ANSWER → ai/GenerateAnswerCommandImpl
   `</профили_участников>` и до `<история_чата>`/`<текущее_сообщение>`. Тело — свежая непустая сводка
   (verbatim, кроме нейтрализации маркеров, приоритет), иначе `UserKnowledgeSummaryFormatter.format(facts)`
   (те же маркеры «возможно»/«ранее»/«противоречивые данные» и stale-фильтр, что у R4a), иначе `""` и блока
-  нет. Жёсткого лимита числа фактов нет — компактность даёт сводка R3a. Маркеры внутри тела
+  нет. Блок фактов ограничен `knowledge.facts-prompt-max-chars`; когда сводки нет, компактность дают
+  бюджет и приоритетный отбор. Маркеры внутри тела
   нейтрализуются до сборки блока: `[USER_KNOWLEDGE]` → `(USER_KNOWLEDGE)`, `[/USER_KNOWLEDGE]` →
   `(/USER_KNOWLEDGE)`, поэтому значение факта или текст сводки не закрывают и не открывают секцию повторно.
 - **Промпт без знаний.** `userKnowledge == ""`; Qute рендерит пустой плейсхолдер пустой строкой, поэтому
@@ -278,7 +281,7 @@ MESSAGE_REQUIRE_ANSWER → ai/GenerateAnswerCommandImpl
 ### Acceptance criteria (R4b)
 
 - **AC-ANSWER-1.1** — КОГДА у автора есть свежая непустая сводка (`summaryFresh=true`, `summary` не blank), СИСТЕМА ДОЛЖНА передать в `UserAnswerGenerator` ровно один `userKnowledge` = блок с телом-сводкой verbatim (кроме нейтрализации маркеров), без фактов. Test: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt) (`execute sends a fresh summary as the knowledge body`); `./gradlew --console=plain :src:ai:test --tests "*GenerateAnswerOutputAdapterTest*"`.
-- **AC-ANSWER-1.2** — КОГДА свежей непустой сводки нет (null / `summaryFresh=false` / blank), но есть хотя бы один не-stale факт, СИСТЕМА ДОЛЖНА взять тело = `UserKnowledgeSummaryFormatter.format(facts)` — канонические категории и префиксы, stale исключён, без ограничения числа фактов. Tests: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt) (`execute falls back to canonical facts when the summary is missing stale or blank`, `execute renders every non-stale fact without a limit`); `./gradlew --console=plain :src:ai:test --tests "*GenerateAnswerOutputAdapterTest*"`.
+- **AC-ANSWER-1.2** — КОГДА свежей непустой сводки нет (null / `summaryFresh=false` / blank), но есть хотя бы один не-stale факт, СИСТЕМА ДОЛЖНА взять тело = `UserKnowledgeSummaryFormatter.formatWithin(facts, knowledge.facts-prompt-max-chars)` — канонические категории и префиксы, stale исключён, не больше бюджета, приоритет `CONFIRMED` → `CANDIDATE` → `HISTORICAL`. Tests: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt) (`execute falls back to canonical facts when the summary is missing stale or blank`, `execute renders non-stale facts`, `execute caps the fallback facts block`); `./gradlew --console=plain :src:ai:test --tests "*GenerateAnswerOutputAdapterTest*"`.
 - **AC-ANSWER-1.3** — КОГДА тело блока непусто, СИСТЕМА ДОЛЖНА вставить ровно один блок с маркерами и обоими правилами сразу после `</профили_участников>` и до `<история_чата>`/`<текущее_сообщение>` в реальном теле `POST /v1/chat/completions`. Tests: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt) (`execute renders one knowledge block with markers and rules`), [`src/app/src/test/kotlin/com/simarel/vkbot/integration/AiIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/AiIntegrationTest.kt) (`generate answer port sends the user knowledge block after profiles and before history`); `./gradlew --console=plain :src:ai:test --tests "*GenerateAnswerOutputAdapterTest*"` и `./gradlew --console=plain :src:app:test --tests "*AiIntegrationTest*"`.
 - **AC-ANSWER-1.4** — КОГДА `GenerateAnswerCommandImpl` выполняется для сообщения автора `fromId`, СИСТЕМА ДОЛЖНА вызвать `FindUserKnowledgePort` ровно один раз с `Request(listOf(fromId))` и положить запись этого `FromId` в `GenerateAnswerOutputPortRequest.userKnowledge`. Test: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/answer/GenerateAnswerCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/answer/GenerateAnswerCommandImplTest.kt) (`execute reads knowledge for the current message author`); `./gradlew --console=plain :src:ai:test --tests "*GenerateAnswerCommandImplTest*"`.
 - **AC-ANSWER-1.5** — КОГДА тело блока (свежая сводка или значение факта) содержит литерал `[USER_KNOWLEDGE]` или `[/USER_KNOWLEDGE]`, СИСТЕМА ДОЛЖНА заменить оба литерала на `(USER_KNOWLEDGE)`/`(/USER_KNOWLEDGE)`, чтобы в блоке остался ровно один открывающий и один закрывающий маркер и весь текст остался внутри секции. Tests: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapterTest.kt) (`execute neutralizes knowledge markers inside the body`), [`src/app/src/test/kotlin/com/simarel/vkbot/integration/AiIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/AiIntegrationTest.kt) (`generate answer port neutralizes user knowledge markers inside the body`); `./gradlew --console=plain :src:ai:test --tests "*GenerateAnswerOutputAdapterTest*"` и `./gradlew --console=plain :src:app:test --tests "*AiIntegrationTest*"`.
@@ -402,8 +405,11 @@ USER_KNOWLEDGE_SUMMARY_REQUESTED(userId) → ai/UserKnowledgeSummaryRequestedEve
   `INTEREST→HABIT→KNOWLEDGE→PROFILE_ATTRIBUTE→SOCIAL→EVENT`; `CONFIRMED` — без префикса, `CANDIDATE` —
   `возможно:`, `HISTORICAL` — `ранее:`, `conflict=true` — `возможно, противоречивые данные:` (приоритет);
   `stale=true` исключён; `factKey`, `id`, `peer_id`, `userId`, даты и источник в текст не попадают.
-  Пустой после фильтра блок — DEBUG `no fresh facts`, без LLM и save. Прошлая сводка в промпт не идёт
-  (rolling snapshot).
+  Пустой после фильтра блок — DEBUG `no fresh facts`, без LLM и save. Блок ограничен
+  `knowledge.facts-prompt-max-chars` (6000): факты отбираются по статусу, confidence и свежести.
+  Если сохранённая сводка есть, промпт инкрементальный: прошлая сводка (до 2000 символов) плюс факты
+  `status != HISTORICAL` со строго `last_confirmed_at > summarized_at`; новых фактов нет — DEBUG и
+  выход до LLM и save.
 - **LLM и запись.** Один вызов `UserKnowledgeSummaryPort` с блоком фактов; адаптер делает ровно три
   попытки, пустой ответ — неудача, WARNING только с номером попытки и классом ошибки, после третьей —
   `UserKnowledgeSummaryException` (`EXTERNAL_FAILURE`) и save не вызывается. Ответ клипуется до 2000
@@ -418,8 +424,8 @@ USER_KNOWLEDGE_SUMMARY_REQUESTED(userId) → ai/UserKnowledgeSummaryRequestedEve
 
 ### Acceptance criteria (R3a)
 
-- **AC-KNOW-11.1** — КОГДА сводки нет, а факты есть, СИСТЕМА ДОЛЖНА сделать ровно один вызов LLM и
-  сохранить `(userId, text)`.
+- **AC-KNOW-11.1** — КОГДА сводки нет, а факты есть, СИСТЕМА ДОЛЖНА сделать ровно один вызов LLM с
+  блоком фактов не длиннее `knowledge.facts-prompt-max-chars` и сохранить `(userId, text)`.
   `Test:` [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt)
 - **AC-KNOW-11.2** — КОГДА модель вернула текст длиннее 2000 символов, СИСТЕМА ДОЛЖНА сохранить ровно
   первые 2000.
@@ -433,8 +439,21 @@ USER_KNOWLEDGE_SUMMARY_REQUESTED(userId) → ai/UserKnowledgeSummaryRequestedEve
 - **AC-KNOW-11.5** — КОГДА `summarizedAt <= now − interval` (равенство — истечение), СИСТЕМА ДОЛЖНА
   генерировать даже ниже порога.
   `Test:` [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt)
-- **AC-KNOW-11.6** — КОГДА фактов нет или все stale, СИСТЕМА ДОЛЖНА не вызывать LLM и save.
+- **AC-KNOW-11.6** — КОГДА фактов нет, все stale или при сохранённой сводке нет фактов новее
+  `summarized_at`, СИСТЕМА ДОЛЖНА не вызывать LLM и save.
   `Test:` [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt)
+- **AC-KNOW-11.15** — КОГДА у пользователя есть сохранённая сводка и `summarizedAt`, СИСТЕМА ДОЛЖНА
+  собрать промпт из прошлой сводки и только фактов со строго `last_confirmed_at > summarized_at`, дав
+  модели инструкцию обновить и сохранить остальное; факты до сводки в промпт не попадают.
+  `Test:` [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt)
+  (`updatesExistingSummaryWithOnlyNewFacts`, `skipsExistingSummaryWithoutNewFacts`)
+- **AC-KNOW-11.16** — КОГДА блок фактов превышает `knowledge.facts-prompt-max-chars`, СИСТЕМА ДОЛЖНА
+  оставить факты с приоритетом `CONFIRMED` → `CANDIDATE` → `HISTORICAL`, затем по `confidence` и
+  `lastConfirmedAt`; stale исключён; верхний факт сохраняется, даже если один превышает бюджет.
+  `Test:` [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/knowledge/UserKnowledgeSummaryFormatterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/knowledge/UserKnowledgeSummaryFormatterTest.kt)
+  (`formatWithinCapsFactsAndPrefersConfirmed`, `formatWithinKeepsTopFactWhenItExceedsBudget`),
+  [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/knowledge/GenerateUserKnowledgeSummaryCommandImplTest.kt)
+  (`capsFallbackFactsPrompt`)
 - **AC-KNOW-11.7** — КОГДА модель вернула blank три раза или бросила исключение, СИСТЕМА ДОЛЖНА бросить
   `UserKnowledgeSummaryException` и не сохранять сводку.
   `Test:` [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/knowledge/UserKnowledgeSummaryAiAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/knowledge/UserKnowledgeSummaryAiAdapterTest.kt),
@@ -474,7 +493,7 @@ MESSAGE_RECEIVED → извлечение LLM → user_facts → сводки п
 - **Негативы.** Нет знаний — промпт ответа прежний (`answer prompt without knowledge keeps the pre-change
   shape`) и промпт «что нового» прежний (`NewsDigestIntegrationTest.digest request without knowledge sends
   the pre-change prompt`, гейт `f4cc00f3`); повторная доставка без дублей; сбой LLM — сообщение сохранено,
-  знаний нет; старая сводка не идёт в промпт; кандидат ДР не поздравляется; kill-switch
+  знаний нет; прошлая сводка идёт базой инкрементального промпта; кандидат ДР не поздравляется; kill-switch
   `knowledge.enabled=false` не запускает извлечение. Мутационные доказательства fail → pass (гейты
   `b58d5dbd` → `74304c24`) — `tests.md`.
 

@@ -1,5 +1,6 @@
 package com.simarel.vkbot.ai.adapter.output.ai.answer
 
+import com.simarel.vkbot.ai.domain.answer.ChatHistoryBudget
 import com.simarel.vkbot.ai.domain.knowledge.UserKnowledgeSummaryFormatter
 import com.simarel.vkbot.ai.port.output.ai.ChatMessage
 import com.simarel.vkbot.ai.port.output.ai.GenerateAnswerOutputPort
@@ -12,10 +13,15 @@ import com.simarel.vkbot.share.domain.model.knowledge.UserKnowledge
 import com.simarel.vkbot.share.domain.vo.FromId
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.context.control.ActivateRequestContext
+import org.eclipse.microprofile.config.inject.ConfigProperty
 
 @ApplicationScoped
 class GenerateAnswerOutputAdapter(
     private val userAnswerGenerator: UserAnswerGenerator,
+    @ConfigProperty(name = "knowledge.facts-prompt-max-chars", defaultValue = "6000")
+    private val factsPromptMaxChars: Int,
+    @ConfigProperty(name = "answer.chat-history-max-chars", defaultValue = "8000")
+    private val chatHistoryMaxChars: Int,
 ) : GenerateAnswerOutputPort {
 
     @ActivateRequestContext
@@ -33,7 +39,7 @@ class GenerateAnswerOutputAdapter(
     private fun formatUserKnowledge(knowledge: UserKnowledge): String {
         val body = knowledge.summary
             ?.takeIf { knowledge.summaryFresh && it.isNotBlank() }
-            ?: UserKnowledgeSummaryFormatter.format(knowledge.facts)
+            ?: UserKnowledgeSummaryFormatter.formatWithin(knowledge.facts, factsPromptMaxChars)
         if (body.isEmpty()) {
             return ""
         }
@@ -52,9 +58,18 @@ class GenerateAnswerOutputAdapter(
         history: List<ChatMessage>,
         userProfiles: Map<FromId, VkUserProfile>,
         groupProfiles: Map<FromId, VkGroupProfile>,
-    ): String = history.joinToString("\n") { msg ->
+    ): String {
+        val blocks = history.map { msg -> formatChatMessage(msg, userProfiles, groupProfiles) }
+        return ChatHistoryBudget.takeRecent(blocks, chatHistoryMaxChars).joinToString("\n")
+    }
+
+    private fun formatChatMessage(
+        msg: ChatMessage,
+        userProfiles: Map<FromId, VkUserProfile>,
+        groupProfiles: Map<FromId, VkGroupProfile>,
+    ): String {
         val author = formatAuthor(msg.fromId, userProfiles, groupProfiles)
-        buildString {
+        return buildString {
             appendLine("[MESSAGE_START]")
             appendLine("ID: ${msg.id.value} | Отправитель: $author")
             appendLine("""Текст: "${msg.text.value}""".trimIndent())

@@ -29,6 +29,7 @@ private const val CURRENT_CHAT = "этот чат"
 private const val OTHER_CHAT = "другой чат"
 private const val CASE_POSITION = 1
 private const val WEEK_OFFSET = 1
+private const val DEFAULT_FACTS_MAX_CHARS = 6000
 
 private const val PROFILE_HEADER = "Профиль:"
 private const val KNOWLEDGE_HEADER = "Из общения:"
@@ -117,7 +118,10 @@ private fun section(header: String, lines: List<String>): String? {
 }
 
 @Suppress("TooManyFunctions")
-class ProfileDossierFormatter(private val zoneId: ZoneId) {
+class ProfileDossierFormatter(
+    private val zoneId: ZoneId,
+    private val factsMaxChars: Int = DEFAULT_FACTS_MAX_CHARS,
+) {
 
     private val dateFormatter = DateTimeFormatter.ofPattern(DATE_PATTERN)
 
@@ -142,7 +146,9 @@ class ProfileDossierFormatter(private val zoneId: ZoneId) {
         val body = if (knowledge.summaryFresh && !summary.isNullOrBlank()) {
             summary.lines().filter(String::isNotBlank)
         } else {
-            UserKnowledgeSummaryFormatter.format(knowledge.facts).lines().filter(String::isNotBlank)
+            UserKnowledgeSummaryFormatter.formatWithin(knowledge.facts, factsMaxChars)
+                .lines()
+                .filter(String::isNotBlank)
         }
         return section(header, body)
     }

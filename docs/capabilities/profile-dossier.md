@@ -53,8 +53,8 @@
    `Из общения:` строится так: свежая сводка (`summaryFresh=true`, текст непустой) — связный сохранённый
    текст как есть; иначе — компактный список фактов, который рендерит единственный
    `UserKnowledgeSummaryFormatter` (`CONFIRMED` обычной строкой, `CANDIDATE` — «возможно», `HISTORICAL` —
-   «ранее:», `conflict` — «возможно, противоречивые данные», `stale` не печатается); источники, `factKey`,
-   id и даты в секцию не попадают. Пустые знания (нет фактов и нет свежей сводки) — секции нет, промпт
+   «ранее:», `conflict` — «возможно, противоречивые данные», `stale` не печатается) в бюджете
+   `knowledge.facts-prompt-max-chars`; источники, `factKey`, id и даты в секцию не попадают. Пустые знания (нет фактов и нет свежей сводки) — секции нет, промпт
    прежний. Конфликт VK↔чат отдаётся LLM двумя версиями: VK-значение остаётся в `Профиль:`, значение из
    чата — в `Из общения:`; `vk_user_profiles` знаниями не пишется. Сбой этого опционального чтения
    (`RuntimeException`) — один WARNING с `peerId`, `targetId` и простым именем класса исключения (без
@@ -207,6 +207,7 @@ forward от бота) — named gap, а не дефект досье. Если 
 - ADR 2026-11-10-profile-dossier — решение «досье»: детерминированный резолв, LLM только текст, один новый output-порт, PII-egress, always-on.
 - ADR 2026-11-11-knowledge-read-model — форма `FindUserKnowledgePort` и `summaryFresh`: досье читает карточки и сводку одним вызовом.
 - ADR 2026-11-11-profile-knowledge-overlay — overlay на чтении: секция `Из общения:`, приоритет свежей сводки, fail-open опционального чтения; `Amends` ADR 2026-11-10-profile-dossier.
+- ADR 2026-12-12-user-knowledge-prompt-budgets — секция `Из общения:` ограничена бюджетом фактов; `Amends` ADR 2026-11-11-profile-knowledge-overlay.
 - ADR 2026-11-13-profile-dossier-context — знания цели глобальны по пользователю, `Темы чата:` и контекст
   запрашивающего (`Кто запрашивает:`, `Знания запрашивающего:`) с правилом «только человек, не бот, не
   цель» и fail-open каждого чтения; `Amends` ADR 2026-11-10-profile-dossier и ADR
@@ -331,7 +332,8 @@ forward от бота) — named gap, а не дефект досье. Если 
   сразу после `Профиль:` и перед `Статистика:`: свежая сводка (`summaryFresh=true`, непустой текст) —
   связным текстом как есть; иначе — списком фактов через `UserKnowledgeSummaryFormatter` (`CONFIRMED`
   обычной строкой, `CANDIDATE` — «возможно», `HISTORICAL` — «ранее: X», `conflict` — «возможно,
-  противоречивые данные», `stale` исключён) без источников, `factKey`, id и дат; при пустых знаниях или
+  противоречивые данные», `stale` исключён) в бюджете `knowledge.facts-prompt-max-chars`, без источников,
+  `factKey`, id и дат; при пустых знаниях или
   только stale-фактах без свежей сводки секции нет, а `GroupDossier` рендерится прежним текстом. Tests:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileDossierFormatterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/domain/profile/ProfileDossierFormatterTest.kt)
   (`rendersFreshSummaryFromChatBelowProfile`, `fallsBackToFactListWhenSummaryIsStaleOrMissing`,
