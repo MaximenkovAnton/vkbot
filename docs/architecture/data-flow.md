@@ -413,7 +413,9 @@ USER_KNOWLEDGE_SUMMARY_REQUESTED(userId) → ai/UserKnowledgeSummaryRequestedEve
         (summarized_at строки и count текущих user_facts с last_confirmed_at > summarized_at)
     → гейт: сводки нет ИЛИ factsSinceSummary ≥ threshold ИЛИ summarizedAt ≤ now − interval
     → FindUserKnowledgePort([FromId(userId)])
-    → UserKnowledgeSummaryFormatter → UserKnowledgeSummaryAiAdapter (3 попытки) → текст ≤ 2000
+    → есть сводка и summarizedAt: прошлая сводка + факты после summarized_at;
+      иначе: все факты; блок ограничен knowledge.facts-prompt-max-chars
+    → UserKnowledgeSummaryAiAdapter (3 попытки) → текст ≤ 2000
     → SaveUserKnowledgeSummaryPort(userId, text) — facts_covered/last_fact_at считает SQL upsert
 ```
 
@@ -430,8 +432,11 @@ USER_KNOWLEDGE_SUMMARY_REQUESTED(userId) → ai/UserKnowledgeSummaryRequestedEve
 - **Формат и LLM.** `UserKnowledgeSummaryFormatter` отдаёт блок по категориям в порядке
   `INTEREST→HABIT→KNOWLEDGE→PROFILE_ATTRIBUTE→SOCIAL→EVENT`; `CANDIDATE` — `возможно:`, `HISTORICAL` —
   `ранее:`, `conflict=true` — `возможно, противоречивые данные:`; `stale=true` исключён; id, `factKey`,
-  даты и источник в текст не попадают. Пустой блок — DEBUG `no fresh facts` без LLM и save. Промпт —
-  system `{config:aiKnowledgeSummarySystemprompt}` и user с блоком фактов; адаптер делает ровно три
+  даты и источник в текст не попадают. `formatWithin` ограничивает блок `knowledge.facts-prompt-max-chars`
+  и отбирает факты по статусу, confidence и свежести. Если сводка и `summarizedAt` есть, промпт
+  инкрементальный: прошлая сводка плюс факты со строго `last_confirmed_at > summarized_at`; новых
+  фактов нет — DEBUG `no fresh facts` без LLM и save. Иначе — полный блок фактов в том же бюджете.
+  Промпт — system `{config:aiKnowledgeSummarySystemprompt}` и user с блоком; адаптер делает ровно три
   попытки, `blank` — неудача, после третьей — `UserKnowledgeSummaryException` (`EXTERNAL_FAILURE`).
   Команда клипует ответ до 2000 символов и вызывает `SaveUserKnowledgeSummaryPort(userId, text)`; при
   сбое save не вызывается, прежняя сводка остаётся.
@@ -562,14 +567,17 @@ FindUserKnowledgeSummaryStatePort(userId)
 1. **Контекст** — `ConversationContextRestAdapter` ([`ConversationContextRestAdapter.kt:28-67`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/context/ConversationContextRestAdapter.kt#L28-L67)):
    последние 20 сообщений чата через `FindStoredMessagesBeforePort`, `from_id` из истории и текущего
    сообщения (включая forward'ы), профили пользователей/групп через in-process persistence-порты;
-   `forwardedMessages` парсится из JSONB здесь же (`:88-95`).
+   `forwardedMessages` парсится из JSONB здесь же (`:88-95`). В промпт попадает история в бюджете
+   `answer.chat-history-max-chars` (8000 символов, самые свежие блоки; ADR
+   2026-12-12-user-knowledge-prompt-budgets).
 2. **Знания автора** — команда ровно один раз читает `FindUserKnowledgePort` для `message.fromId`
    (`Request(listOf(fromId))`); нет записи — пустой `UserKnowledge`. Сбой чтения fail-open: один WARNING с
    `peerId` и классом ошибки, без текста сообщения и значений, ответ продолжается; `InterruptedException`
    восстанавливает флаг и пробрасывается (ADR 2026-11-11-knowledge-in-prompts).
 3. **LLM** — `GenerateAnswerOutputAdapter` ([`GenerateAnswerOutputAdapter.kt:16-33`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapter.kt#L16-L33)) форматирует профили,
    историю и текущее сообщение (с forward-блоками), рендерит блок `[USER_KNOWLEDGE] … [/USER_KNOWLEDGE]`
-   из свежей сводки профиля (приоритет) или канонических фактов (знаний нет — блока нет, промпт прежний) и
+   из свежей сводки профиля (приоритет) или канонических фактов в бюджете
+   `knowledge.facts-prompt-max-chars` (знаний нет — блока нет, промпт прежний) и
    вызывает `UserAnswerGenerator`
    ([`UserAnswerGenerator.kt:13-46`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/UserAnswerGenerator.kt#L13-L46), `@SystemMessage("{config:aiUseranswerSystemprompt}")`, плейсхолдер
    `{userKnowledge}`, инструменты `VaneSearchToolAdapter`). Память чата — `TransientChatMemoryProvider`

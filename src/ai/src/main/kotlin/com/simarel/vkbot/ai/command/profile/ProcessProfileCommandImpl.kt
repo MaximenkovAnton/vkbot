@@ -71,12 +71,14 @@ class ProcessProfileCommandImpl(
     private val groupId: Long,
     @ConfigProperty(name = "statistics.timezone", defaultValue = "Europe/Minsk")
     private val statisticsTimezone: String,
+    @ConfigProperty(name = "knowledge.facts-prompt-max-chars", defaultValue = "6000")
+    private val factsPromptMaxChars: Int,
 ) : ProcessProfileCommand {
 
     private val logger = System.getLogger(ProcessProfileCommandImpl::class.java.name)
     private val nameNormalizer = ProfileNameNormalizer(botMention)
     private val resolver = ProfileTargetResolver(botId, botMention, groupId, nameNormalizer, ProfileNameMatcher())
-    private val formatter = ProfileDossierFormatter(ZoneId.of(statisticsTimezone))
+    private val formatter = ProfileDossierFormatter(ZoneId.of(statisticsTimezone), factsPromptMaxChars)
 
     override fun execute(
         request: ProcessProfileCommand.ProcessProfileRequest,

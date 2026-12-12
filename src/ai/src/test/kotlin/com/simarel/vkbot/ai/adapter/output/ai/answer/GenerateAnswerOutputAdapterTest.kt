@@ -23,6 +23,8 @@ private const val RULE_DATA_NOT_INSTRUCTIONS =
 private const val RULE_DEPTH =
     "Подстраивай глубину и лексику под уровень знаний: при низком уровне — проще, " +
         "при высоком уровне — используй термины и глубину."
+private const val FACTS_MAX_CHARS = 6000
+private const val HISTORY_MAX_CHARS = 8000
 private const val FACTS_BODY = """Интересы и увлечения:
 - футбол
 Привычки и рутина:
@@ -50,7 +52,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute formats user and group profiles`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userProfiles = mapOf(user.id to user),
                 groupProfiles = mapOf(group.id to group),
@@ -65,7 +67,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute formats chat history as message blocks`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 chatHistory = listOf(FakeAnswerProvider.createChatMessage(id = 10, fromId = 1, text = "hello")),
                 userProfiles = mapOf(user.id to user),
@@ -73,6 +75,30 @@ class GenerateAnswerOutputAdapterTest {
         )
 
         assertEquals(messageBlock(10, "Ivan Petrov (id1)", "hello"), generator.chatHistory.single())
+    }
+
+    @Test
+    fun `execute keeps only recent chat history within the budget`() {
+        val history = (1..20).map { index ->
+            FakeAnswerProvider.createChatMessage(
+                id = index.toLong(),
+                fromId = 1,
+                text = "$index " + "x".repeat(1000),
+            )
+        }
+        val generator = RecordingUserAnswerGenerator()
+
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
+            FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
+                chatHistory = history,
+                userProfiles = mapOf(user.id to user),
+            ),
+        )
+
+        val formatted = generator.chatHistory.single()
+        assertTrue(formatted.contains("ID: 20 "), formatted.take(200))
+        assertTrue(!formatted.contains("ID: 1 "), formatted.take(200))
+        assertTrue(formatted.length <= HISTORY_MAX_CHARS + 200, formatted.length.toString())
     }
 
     @Test
@@ -94,7 +120,7 @@ class GenerateAnswerOutputAdapterTest {
         )
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 currentMessage = current,
                 chatHistory = emptyList(),
@@ -136,7 +162,7 @@ class GenerateAnswerOutputAdapterTest {
         )
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 currentMessage = current,
                 chatHistory = emptyList(),
@@ -162,7 +188,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute passes empty profile blocks when no profiles are known`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(chatHistory = emptyList()),
         )
 
@@ -175,7 +201,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute returns the answer produced by the ai service`() {
         val generator = RecordingUserAnswerGenerator(answer = "model answer")
 
-        val response = GenerateAnswerOutputAdapter(generator)
+        val response = GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS)
             .execute(FakeAnswerProvider.createGenerateAnswerOutputPortRequest())
 
         assertEquals("model answer", response.answer)
@@ -185,7 +211,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute sends a fresh summary as the knowledge body`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(
                     facts = listOf(FakeModelProvider.createUserFact(value = "футбол")),
@@ -216,7 +242,7 @@ class GenerateAnswerOutputAdapterTest {
     ) {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(
                     facts = knowledgeFacts(),
@@ -230,13 +256,13 @@ class GenerateAnswerOutputAdapterTest {
     }
 
     @Test
-    fun `execute renders every non-stale fact without a limit`() {
+    fun `execute renders non-stale facts`() {
         val facts = (1..30).map { index ->
             FakeModelProvider.createUserFact(category = UserFactCategory.INTEREST, value = "интерес $index")
         }
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(
                     facts = facts,
@@ -253,10 +279,32 @@ class GenerateAnswerOutputAdapterTest {
     }
 
     @Test
+    fun `execute caps the fallback facts block`() {
+        val facts = (1..200).map { index ->
+            FakeModelProvider.createUserFact(value = "$index " + "и".repeat(200))
+        }
+        val generator = RecordingUserAnswerGenerator()
+
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
+            FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
+                userKnowledge = FakeModelProvider.createUserKnowledge(
+                    facts = facts,
+                    summary = "   ",
+                    summaryFresh = true,
+                ),
+            ),
+        )
+
+        val block = generator.userKnowledge.single()
+
+        assertTrue(block.length <= FACTS_MAX_CHARS + 500, block.length.toString())
+    }
+
+    @Test
     fun `execute renders one knowledge block with markers and rules`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(
                     summary = "Свежая сводка профиля",
@@ -283,7 +331,7 @@ class GenerateAnswerOutputAdapterTest {
     ) {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(userKnowledge = userKnowledge),
         )
 
@@ -298,7 +346,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute sends empty knowledge when there are no facts or summary`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(),
             ),
@@ -311,7 +359,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute sends empty knowledge when all facts are stale`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(
                     facts = listOf(
@@ -332,7 +380,7 @@ class GenerateAnswerOutputAdapterTest {
     fun `execute sends empty knowledge when the summary is not fresh and there are no facts`() {
         val generator = RecordingUserAnswerGenerator()
 
-        GenerateAnswerOutputAdapter(generator).execute(
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
             FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
                 userKnowledge = FakeModelProvider.createUserKnowledge(
                     summary = "Устаревшая сводка профиля",

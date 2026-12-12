@@ -3,6 +3,9 @@
 - **Статус:** accepted
 - **Дата:** 2026-11-11
 - **Supersedes:** —
+- **Amended by:** ADR 2026-12-12-user-knowledge-prompt-budgets — прошлая сводка больше не
+  исключена из промпта: она база инкрементального обновления, а блок фактов ограничен
+  `knowledge.facts-prompt-max-chars`.
 
 ## Контекст
 

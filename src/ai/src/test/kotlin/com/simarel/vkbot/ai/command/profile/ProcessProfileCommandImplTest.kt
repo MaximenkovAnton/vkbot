@@ -55,6 +55,7 @@ private const val PEER_ID = 2_600_000_001L
 private const val AUTHOR_ID = 7_600_009L
 private const val MESSAGE_ID = 500L
 private const val STATISTICS_TIMEZONE = "Europe/Minsk"
+private const val FACTS_PROMPT_MAX_CHARS = 6000
 private const val ANSWER_TEXT = "profile answer"
 private const val NO_TARGET_REPLY = "Уточните, о ком речь: имя, @упоминание, id или пересланное сообщение."
 private val REQUEST_DATE: OffsetDateTime = OffsetDateTime.parse("2026-11-10T12:00:00Z")
@@ -930,6 +931,7 @@ class ProcessProfileCommandImplTest {
         botMention = BOT_MENTION,
         groupId = GROUP_ID,
         statisticsTimezone = STATISTICS_TIMEZONE,
+        factsPromptMaxChars = FACTS_PROMPT_MAX_CHARS,
     )
 
     private class RecordingFindChatAuthorsPort(

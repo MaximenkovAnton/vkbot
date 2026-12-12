@@ -13,6 +13,7 @@ import com.simarel.vkbot.testfixtures.domain.FakeModelProvider
 import com.simarel.vkbot.testfixtures.domain.FakeVoProvider
 import com.simarel.vkbot.testfixtures.port.FakePersistencePortProvider
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -26,9 +27,11 @@ private const val USER_ID = 7_600_001L
 private const val THRESHOLD = 20
 private const val BELOW_THRESHOLD = THRESHOLD - 1
 private const val MAX_SUMMARY_LENGTH = 2000
+private const val FACTS_PROMPT_MAX_CHARS = 6000
 private const val FOOTBALL = "футбол"
 private const val SUMMARY_TEXT = "Иван увлекается футболом и историей."
 private val INTERVAL: Duration = Duration.ofDays(14)
+private val FACT_CONFIRMED_AT: OffsetDateTime = OffsetDateTime.parse("2026-10-02T00:00:00Z")
 
 class GenerateUserKnowledgeSummaryCommandImplTest {
 
@@ -204,6 +207,69 @@ class GenerateUserKnowledgeSummaryCommandImplTest {
         }
     }
 
+    @Test
+    fun `updatesExistingSummaryWithOnlyNewFacts`() {
+        val summarizedAt = OffsetDateTime.parse("2026-12-01T00:00:00Z")
+        val previousSummary = "Иван увлекается историей."
+        val oldFact = confirmedFact(value = FOOTBALL, lastConfirmedAt = summarizedAt.minusDays(1))
+        val newFact = confirmedFact(value = "история", lastConfirmedAt = summarizedAt.plusSeconds(1))
+        val llm = FakeUserKnowledgeSummaryPort().apply { text = SUMMARY_TEXT }
+        val save = RecordingSaveUserKnowledgeSummaryPort()
+
+        command(
+            state = state(summarizedAt = summarizedAt, factsSinceSummary = THRESHOLD),
+            find = findKnowledge(oldFact, newFact, summary = previousSummary),
+            llm = llm,
+            save = save,
+        ).execute(request())
+
+        val prompt = llm.executeCalls.single().facts
+        assertTrue(prompt.contains("Предыдущая сводка:"), prompt)
+        assertTrue(prompt.contains(previousSummary), prompt)
+        assertTrue(prompt.contains("история"), prompt)
+        assertFalse(prompt.contains(FOOTBALL), prompt)
+        assertEquals(1, save.executeCalls.size)
+    }
+
+    @Test
+    fun `skipsExistingSummaryWithoutNewFacts`() {
+        val summarizedAt = OffsetDateTime.parse("2026-10-01T00:00:00Z")
+        val llm = FakeUserKnowledgeSummaryPort()
+        val save = RecordingSaveUserKnowledgeSummaryPort()
+
+        command(
+            state = state(summarizedAt = summarizedAt, factsSinceSummary = 0),
+            find = findKnowledge(
+                confirmedFact(lastConfirmedAt = summarizedAt.minusDays(1)),
+                summary = SUMMARY_TEXT,
+            ),
+            llm = llm,
+            save = save,
+        ).execute(request())
+
+        assertTrue(llm.executeCalls.isEmpty())
+        assertTrue(save.executeCalls.isEmpty())
+    }
+
+    @Test
+    fun `capsFallbackFactsPrompt`() {
+        val facts = (1..30).map { index ->
+            confirmedFact(value = "$index " + "и".repeat(400))
+        }
+        val llm = FakeUserKnowledgeSummaryPort().apply { text = SUMMARY_TEXT }
+
+        command(
+            state = state(),
+            find = findKnowledge(*facts.toTypedArray()),
+            llm = llm,
+            save = RecordingSaveUserKnowledgeSummaryPort(),
+            factsPromptMaxChars = 500,
+        ).execute(request())
+
+        val prompt = llm.executeCalls.single().facts
+        assertTrue(prompt.length <= 900, prompt.length.toString())
+    }
+
     private fun assertSkipsWithoutLlmOrSave(find: FakeFindUserKnowledgePort) {
         val llm = FakeUserKnowledgeSummaryPort()
         val save = RecordingSaveUserKnowledgeSummaryPort()
@@ -225,6 +291,7 @@ class GenerateUserKnowledgeSummaryCommandImplTest {
         find: FakeFindUserKnowledgePort,
         llm: FakeUserKnowledgeSummaryPort,
         save: SaveUserKnowledgeSummaryPort,
+        factsPromptMaxChars: Int = FACTS_PROMPT_MAX_CHARS,
     ) = GenerateUserKnowledgeSummaryCommandImpl(
         findUserKnowledgeSummaryStatePort = state,
         findUserKnowledgePort = find,
@@ -232,6 +299,7 @@ class GenerateUserKnowledgeSummaryCommandImplTest {
         saveUserKnowledgeSummaryPort = save,
         threshold = THRESHOLD,
         interval = INTERVAL,
+        factsPromptMaxChars = factsPromptMaxChars,
     )
 
     private fun request() = FakeKnowledgeProvider.createGenerateUserKnowledgeSummaryCommandRequest(
@@ -246,15 +314,27 @@ class GenerateUserKnowledgeSummaryCommandImplTest {
         this.factsSinceSummary = factsSinceSummary
     }
 
-    private fun findKnowledge(vararg facts: UserFact) = FakeFindUserKnowledgePort().apply {
+    private fun findKnowledge(
+        vararg facts: UserFact,
+        summary: String? = null,
+    ) = FakeFindUserKnowledgePort().apply {
         knowledge = mapOf(
-            FakeVoProvider.createFromId(USER_ID) to FakeModelProvider.createUserKnowledge(facts = facts.toList()),
+            FakeVoProvider.createFromId(USER_ID) to FakeModelProvider.createUserKnowledge(
+                facts = facts.toList(),
+                summary = summary,
+                summaryFresh = summary != null,
+            ),
         )
     }
 
     private fun confirmedFact(
         value: String = FOOTBALL,
-    ): UserFact = FakeModelProvider.createUserFact(userId = USER_ID, value = value)
+        lastConfirmedAt: OffsetDateTime = FACT_CONFIRMED_AT,
+    ): UserFact = FakeModelProvider.createUserFact(
+        userId = USER_ID,
+        value = value,
+        lastConfirmedAt = lastConfirmedAt,
+    )
 
     private class RecordingSaveUserKnowledgeSummaryPort : SaveUserKnowledgeSummaryPort {
         val executeCalls = ConcurrentLinkedQueue<SaveUserKnowledgeSummaryPort.Request>()
