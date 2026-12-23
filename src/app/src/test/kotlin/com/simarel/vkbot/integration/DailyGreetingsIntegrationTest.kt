@@ -84,7 +84,7 @@ class DailyGreetingsIntegrationTest {
     }
 
     @Test
-    fun `birthday greeting is sent once per chat with names in the text and no forward block`() {
+    fun `birthday greeting is sent once per chat with mentions in the text and no forward block`() {
         seedProfile(101, "Анна", "Иванова", "12.09.1990")
         seedProfile(102, "Борис", "Петров", "12.09.1985")
         seedMessage(fromId = 101, peerId = GROUP_CHAT_ONE)
@@ -103,14 +103,19 @@ class DailyGreetingsIntegrationTest {
         assertEquals(0, response.failed)
         val sent = sentMessages()
         assertEquals(2, sent.size)
-        assertEquals("Поздравляем, Анна Иванова и Борис Петров!", sent.single { it.peerId == GROUP_CHAT_ONE }.text)
-        assertEquals("Поздравляем, Анна Иванова!", sent.single { it.peerId == DM_PEER }.text)
+        assertEquals("Поздравляем, @user101 и @user102!", sent.single { it.peerId == GROUP_CHAT_ONE }.text)
+        assertEquals("Поздравляем, @user101!", sent.single { it.peerId == DM_PEER }.text)
         assertTrue(sent.none { it.body.contains("forward") })
         assertTrue(sent.all { it.randomId != 0 })
+        assertTrue(sent.all { it.disableMentions == "0" })
         val prompts = chatPrompts()
         assertEquals(2, prompts.size)
-        assertTrue(prompts.any { it.contains("Анна Иванова") && it.contains("Борис Петров") })
-        assertTrue(prompts.any { it.contains("Анна Иванова") && !it.contains("Борис Петров") })
+        assertTrue(
+            prompts.any {
+                it.contains("@user101 (Анна Иванова)") && it.contains("@user102 (Борис Петров)")
+            },
+        )
+        assertTrue(prompts.any { it.contains("@user101 (Анна Иванова)") && !it.contains("Борис Петров") })
     }
 
     @Test
@@ -164,7 +169,7 @@ class DailyGreetingsIntegrationTest {
         assertEquals(2, sent.size)
         assertTrue(sent.all { it.peerId == GROUP_CHAT_ONE })
         assertTrue(sent.any { it.text == "С Новым годом!" })
-        assertTrue(sent.any { it.text == "С днём рождения, Анна Иванова!" })
+        assertTrue(sent.any { it.text == "С днём рождения, @user401!" })
         val prompts = chatPrompts()
         assertEquals(2, prompts.size)
         assertTrue(prompts.any { it.contains("Новый год") && !it.contains("Анна Иванова") })
@@ -250,7 +255,7 @@ class DailyGreetingsIntegrationTest {
 
         assertEquals(1, marchFirst.sent)
         assertTrue(chatPrompts().single().contains("Иван Петров"))
-        assertEquals("С днём рождения, Иван Петров!", sentMessages().single().text)
+        assertEquals("С днём рождения, @user801!", sentMessages().single().text)
 
         val februaryTwentyEighth = runFor(LocalDate.parse("2025-02-28"))
 
@@ -270,7 +275,7 @@ class DailyGreetingsIntegrationTest {
 
         assertEquals(1, first.planned)
         assertEquals(1, first.sent)
-        assertEquals("С днём рождения, Иван Петров!", sentMessages().single().text)
+        assertEquals("С днём рождения, @user7400101!", sentMessages().single().text)
         assertTrue(chatPrompts().single().contains("Иван Петров"))
         assertEquals(1, greetingLogRows(date, GROUP_CHAT_ONE))
 
@@ -308,7 +313,7 @@ class DailyGreetingsIntegrationTest {
 
         assertEquals(1, response.sent)
         val prompt = chatPrompts().single()
-        assertTrue(prompt.contains("- Анна Иванова"), prompt)
+        assertTrue(prompt.contains("- @user102 (Анна Иванова)"), prompt)
         assertTrue(prompt.contains("Факты о человеке:"), prompt)
         assertTrue(prompt.contains("шахматы"), prompt)
         assertTrue(prompt.contains("Факты о чате:"), prompt)
@@ -365,12 +370,19 @@ class DailyGreetingsIntegrationTest {
     private fun runFor(date: LocalDate): RunDailyGreetingsInputPort.Response = runDailyGreetings
         .execute(FakeGreetingProvider.createRunDailyGreetingsRequest(date))
 
-    private fun seedProfile(id: Long, firstName: String, lastName: String, birthDate: String?) {
+    private fun seedProfile(
+        id: Long,
+        firstName: String,
+        lastName: String,
+        birthDate: String?,
+        screenName: String? = "user$id",
+    ) {
         userProfiles.persist(
             FakeModelProvider.createVkUserProfile(
                 id = id,
                 firstName = firstName,
                 lastName = lastName,
+                screenName = screenName,
                 birthDate = birthDate,
             ),
         )
@@ -397,6 +409,7 @@ class DailyGreetingsIntegrationTest {
                 peerId = request.formParameter("peer_id").firstValue().toLong(),
                 text = request.formParameter("message").firstValue(),
                 randomId = request.formParameter("random_id").firstValue().toInt(),
+                disableMentions = request.formParameter("disable_mentions").firstValue(),
                 body = request.bodyAsString,
             )
         }
@@ -466,6 +479,7 @@ class DailyGreetingsIntegrationTest {
         val peerId: Long,
         val text: String,
         val randomId: Int,
+        val disableMentions: String?,
         val body: String,
     )
 

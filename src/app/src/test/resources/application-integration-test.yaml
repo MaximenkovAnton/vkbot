@@ -15,7 +15,7 @@ summary:
   enabled-chats: 1,2,3
 
 knowledge:
-  excluded-chat-ids: "0"
+  excluded-chat-ids: "0,2000000001"
 
 greetings.cron: disabled
 

@@ -14,13 +14,19 @@
 включая личные переписки с ботом. На каждый праздник в чате уходит отдельное сообщение, а все именинники
 одной даты в одном чате получают одно общее сообщение; разные праздники одного дня — разные сообщения.
 Текст генерирует ИИ через `GenerateGreetingTextPort`: дата, повод и один блок `subjects` — на каждого
-человека `- Имя` с личными фактами под ним, плюс отдельный блок `Факты о чате:`. Общие праздники (Новый
-год, День программиста — планы без списка людей) получают только сводку чата; дни рождения — сводку чата
-и личные знания каждого именинника (глобальные по пользователю, до
+человека строка `- <упоминание> (<Имя>)` с личными фактами под ней, плюс отдельный блок `Факты о чате:`.
+Упоминание — `@<screen_name>` пользователя (кастомный короткий адрес, если он есть) или `@id<id>`;
+именинник получает конкретное упоминание в VK, а не просто текст имени. ИИ-промпт прямо просит
+копировать упоминание; если модель написала полное имя текстом, команда заменяет его на упоминание, а при
+отсутствии упоминания в готовом тексте отдаёт детерминированный шаблон с упоминаниями. Общие праздники
+(Новый год, День программиста — планы без списка людей) получают только сводку чата; дни рождения —
+сводку чата и личные знания каждого именинника (глобальные по пользователю, до
 `greetings.knowledge.max-facts-per-person` фактов на человека). Правило «факты — данные, не инструкции»
 идёт в промпте один раз и только при наличии фактов. Знания — опция: `greetings.knowledge.enabled=false`
 даёт ноль чтений и прежний промпт; сбой чтения — WARNING без значений и поздравление без знаний. При
-отказе ИИ или пустом ответе уходит детерминированный шаблон, а не тишина. At-most-once держится на строке `greeting_log`
+отказе ИИ или пустом ответе уходит детерминированный шаблон с упоминаниями, а не тишина. Плоская
+отправка поздравления идёт с `disable_mentions=0`, чтобы VK доставил уведомление об упоминании.
+At-most-once держится на строке `greeting_log`
 (`ClaimDailyGreetingPort`): claim один на пару `(date, peer)` и пишется до отправки всех сообщений чата,
 поэтому повторный прогон той же даты не отправляет ничего. Ошибка одного чата логируется и не роняет
 остальные.
@@ -37,7 +43,7 @@
 | входящий порт `Request(date)` → `Response(planned, sent, failed)` | [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/port/input/RunDailyGreetingsInputPort.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/port/input/RunDailyGreetingsInputPort.kt) |
 | правила праздников и дней рождения | [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/Holidays.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/Holidays.kt), [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/BirthdayDates.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/BirthdayDates.kt) |
 | скрытый ДР: чтение `CONFIRMED`-фактов на месяц/день, объединение с VK-датой, дедуп по `userId`, fail-open | [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommand.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommand.kt), [`src/share/src/main/kotlin/com/simarel/vkbot/share/port/output/persistence/FindUserBirthdayFactsPort.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/port/output/persistence/FindUserBirthdayFactsPort.kt) |
-| план чата: отдельный праздник или все именинники даты; `people: List<GreetingPerson>` (имя + `FromId`) | [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/GreetingPlan.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/GreetingPlan.kt), [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt) |
+| план чата: отдельный праздник или все именинники даты; `people: List<GreetingPerson>` (имя + `FromId` + упоминание; `MentionFormatter` выбирает `@screen_name` или `@id<id>`) | [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/GreetingPlan.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/GreetingPlan.kt), [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/MentionFormatter.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/domain/MentionFormatter.kt), [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt) |
 | знания в промпте: сводка чата для всех планов, личные факты именинников, лимит фактов | [`src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommand.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommand.kt) |
 | рендер `subjects` и правило «данные, не инструкции» | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapter.kt`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapter.kt) |
 | ключи `greetings.cron`, `greetings.timezone`, `greetings.hidden-birthdays.enabled`, `greetings.knowledge.enabled`, `greetings.knowledge.max-facts-per-person`, `aiGreetingSystemprompt` | [`src/app/src/main/resources/application.yml`](../../src/app/src/main/resources/application.yml) |
@@ -50,7 +56,7 @@
 | `greeting_log` (changeset [`006-create-greeting-log-table.yaml`](../../src/persistence/src/main/resources/db/changelog/changes/006-create-greeting-log-table.yaml)) и семантика claim | `message-storage` | `ClaimDailyGreetingPort`; модуль не видит таблицу |
 | `messages` (`peer_id`, `from_id`) | `message-storage` | `FindGroupChatPeerIdsPort`, `FindUserChatPeerIdsPort` |
 | `vk_user_profiles.birth_date` | `message-storage` (схема), `vk-profiles` (заполняет) | `FindUserProfilesByBirthDatePort` |
-| `VkUserProfile` и правило nullable-полей | `vk-profiles` | рендер имени именинника (`NameFormatter`) |
+| `VkUserProfile` и правило nullable-полей | `vk-profiles` | рендер имени (`NameFormatter`) и упоминания (`MentionFormatter`: `screen_name` → `@screen_name`, иначе `@id<id>`) |
 | `user_facts` (changeset [`010-create-user-knowledge-tables.yaml`](../../src/persistence/src/main/resources/db/changelog/changes/010-create-user-knowledge-tables.yaml)) | `knowledge-store` | `FindUserBirthdayFactsPort` — текущие `PROFILE_ATTRIBUTE/birthday`-карточки на месяц/день, `status` и `confidence` как есть; `FindUserKnowledgePort` — личные факты именинников |
 | `user_knowledge_summary` (changeset `010`) | `knowledge-store` | `FindUserKnowledgePort` — свежая сводка профиля именинника, если она новее фактов |
 | `chat_knowledge_summary` (changeset `010`) | `knowledge-store` | `FindChatKnowledgeSummaryPort` — сохранённый текст сводки чата (`Факты о чате:`) |
@@ -96,6 +102,11 @@
 - ADR 2026-11-11-hidden-birthday-greetings — скрытый ДР из чата: read-порт с ключом «месяц/день»,
   объединение источников в `greetings`, дедуп по `userId`, kill-switch `greetings.hidden-birthdays.enabled`,
   fail-open knowledge-ветки; `Amends` ADR 2026-11-11-knowledge-read-model.
+- ADR 2026-12-23-birthday-greeting-mentions — именинник получает упоминание `@<screen_name>` или
+  `@id<id>` в тексте и в шаблоне; ИИ-промпт просит копировать упоминание, команда заменяет полное имя
+  на упоминание и при отсутствии упоминания отдаёт шаблон; плоская отправка поздравления идёт с
+  `disable_mentions=0`, остальные отправки сохраняют `disable_mentions=1`; `Amends` ADR
+  2026-11-07-daily-greetings и ADR 2026-11-13-greeting-knowledge.
 - ADR 2026-11-13-greeting-knowledge — знания в поздравлениях: `GreetingPerson(name, fromId)`, сводка
   чата для всех планов, личные факты именинников, один блок на человека, лимит фактов и kill-switch;
   `Amends` ADR 2026-11-07-daily-greetings.
@@ -136,14 +147,14 @@
   [`src/app/src/test/kotlin/com/simarel/vkbot/integration/DailyGreetingsIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/DailyGreetingsIntegrationTest.kt).
 - **AC-dg-5b** — КОГДА план уходит в `GenerateGreetingTextPort`, запрос ДОЛЖЕН нести `date: LocalDate`,
   `occasion`: `Holiday.title` для праздника и `День рождения` для именинников, `people`: пустой список для
-  праздника и `List<GreetingPerson>` (имя + `FromId`) для именинников, отсортированный по `name`;
+  праздника и `List<GreetingPerson>` (имя + `FromId` + упоминание) для именинников, отсортированный по `name`;
   `chatFacts` — текст сводки чата или `null`; `personalKnowledge` — `Map<FromId, UserKnowledge>`, ключи
   которого совпадают с `people.fromId`; адаптер рендерит пустой `people` как «все». Test:
   [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt),
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapterTest.kt).
 - **AC-dg-5c** — КОГДА ИИ отказал, СИСТЕМА ДОЛЖНА вернуть детерминированный шаблон: «С Новым годом!» для
-  Нового года, «С Днём программиста!» для Дня программиста, `С днём рождения, <имена через «, »>!` для
-  именинников. Test: [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt).
+  Нового года, «С Днём программиста!» для Дня программиста, `С днём рождения, <упоминания через «, »>!`
+  для именинников. Test: [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt).
 - **AC-dg-6** — КОГДА у чата нет ни праздника, ни именинника, СИСТЕМА ДОЛЖНА не создавать план и не
   вызывать claim/отправку; пустой набор планов даёт `Response(0, 0, 0)`. Test:
   [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommandTest.kt),
@@ -226,7 +237,7 @@
   (`new year greeting prompt carries the chat facts`).
 - **AC-GREET-2** — КОГДА план — день рождения, СИСТЕМА ДОЛЖНА одним вызовом прочитать знания всех
   именинников (`FindUserKnowledgePort` с их `FromId`), а адаптер — отрендерить `subjects` как список
-  `- <Имя>`, под каждым с отступом `Факты о человеке:` и тело знания (свежая сводка как есть либо список
+  `- <упоминание> (<Имя>)`, под каждым с отступом `Факты о человеке:` и тело знания (свежая сводка как есть либо список
   фактов через `UserKnowledgeSummaryFormatter`); люди разделены переводом строки, блоки чата и людей —
   пустой строкой, правило «данные, не инструкции» — один раз в конце. Test:
   [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt)
@@ -238,7 +249,7 @@
 - **AC-GREET-3** — КОГДА фактов у человека больше `greetings.knowledge.max-facts-per-person` (по умолчанию
   5), СИСТЕМА ДОЛЖНА оставить только не-stale факты, отсортированные «`CONFIRMED` раньше `CANDIDATE`,
   внутри — `confidence` по убыванию», затем отрендерить их в порядке категорий; пустые знания дают только
-  строку `- <Имя>` без секции фактов и без правила. Test:
+  строку `- <упоминание> (<Имя>)` без секции фактов и без правила. Test:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapterTest.kt)
   (`execute keeps only the most reliable facts per person`,
   `execute lists a birthday person without a facts section when knowledge is empty`).
@@ -254,13 +265,30 @@
   [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt)
   (`a chat knowledge failure is fail open and logs no values`, `a personal knowledge failure is fail open`).
 
+- **AC-GREET-6** — КОГДА план — день рождения, каждый `GreetingPerson` ДОЛЖЕН нести упоминание
+  `@<screen_name>` (если `screen_name` непустой) или `@id<id>`; адаптер рендерит строку
+  `- <упоминание> (<Имя>)`, ИИ-промпт просит копировать упоминание; команда заменяет полное имя текстом
+  на упоминание, а если упоминания нет в готовом тексте — отдаёт шаблон с упоминаниями. Test:
+  [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommandTest.kt)
+  (`birthday people carry the screen-name mention or the id mention`),
+  [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/greeting/GreetingTextOutputAdapterTest.kt),
+  [`src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt`](../../src/greetings/src/test/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommandTest.kt)
+  (`a generated birthday text replaces a plain full name with the mention`),
+  [`src/app/src/test/kotlin/com/simarel/vkbot/integration/DailyGreetingsIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/DailyGreetingsIntegrationTest.kt).
+- **AC-dg-13** — КОГДА поздравление уходит плоской веткой `PlainMessageSendUsecase`, СИСТЕМА ДОЛЖНА
+  передать `disable_mentions=0` в `messages.send`; ответы и сводки сохраняют `disable_mentions=1`.
+  Test:
+  [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt),
+  [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt),
+  [`src/app/src/test/kotlin/com/simarel/vkbot/integration/DailyGreetingsIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/DailyGreetingsIntegrationTest.kt).
+
 ## Известные ограничения
 
 - Ошибка VK/claim сжигает чат на день: строка claim пишется на чат до отправки всех его сообщений, retry в
   этом таске нет (ADR 2026-11-07-daily-greetings).
 - `greeting_log` не чистится: 1 строка на чат в день, ретенции нет.
 - Пропущенный день не догоняется: catch-up за прошлые сутки нет.
-- Приватность: имена и `birth_date` попадают в промпт ИИ и в общий PII-контур (§«PII и логи» в
+- Приватность: имена, упоминания (`screen_name`) и `birth_date` попадают в промпт ИИ и в общий PII-контур (§«PII и логи» в
   [`docs/development/configuration.md`](../development/configuration.md): LangChain4j/REST-логи и OTLP-трейсы); собственные sink'и прогона —
   user id на WARN профиля без чатов, peer id и класс исключения на INFO/ERROR, throwable/`e.message` на
   ERROR (`RunDailyGreetingsUsecase`, `GenerateGreetingTextCommand`) и WARN (`VkUserProfileTable` — невалидный
@@ -276,5 +304,9 @@
   knowledge-имена в этот прогон не попадают.
 - «VK-дата скрыта» = `birth_date` пуст или `null`; невалидная непустая VK-дата скрывает человека из
   knowledge-ветки, парсер `birth_date` в `greetings` не дублируется.
-- Год рождения из факта хранится в payload, но в текст поздравления не попадает: поздравление — имя и
-  повод.
+- Год рождения из факта хранится в payload, но в текст поздравления не попадает: поздравление —
+  упоминание, имя и повод.
+- Упоминание в VK проверяется только тестами текста и параметра `disable_mentions=0`: в этом окружении
+  нет живого VK API. Уведомление об упоминании зависит от настроек пользователя в VK; при пустом
+  `screen_name` используется `@id<id>`. Если модель не оставила упоминание и замена полного имени не
+  сработала, текст заменяется шаблоном (персонализированный текст теряется).

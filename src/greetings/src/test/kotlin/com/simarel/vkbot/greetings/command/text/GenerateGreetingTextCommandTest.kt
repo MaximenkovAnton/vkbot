@@ -215,9 +215,81 @@ class GenerateGreetingTextCommandTest {
                 FakeGreetingProvider.createGenerateGreetingTextCommandRequest(DATE, plan),
             )
 
-            assertEquals("С днём рождения, Иван Петров!", response.text.value)
+            assertEquals("С днём рождения, @id101!", response.text.value)
             assertTrue(capture.messages(Level.WARNING).any { it.contains("blank") })
         }
+    }
+
+    @Test
+    fun `a generated birthday text keeps the mention the model used`() {
+        val port = FakeGenerateGreetingTextPort(
+            response = FakeGreetingPortProvider.createGenerateGreetingTextResponse(
+                text = FakeVoProvider.createMessageText("С днём рождения, @ivan_petrov!"),
+            ),
+        )
+        val plan = FakeGreetingProvider.createBirthdayGreetingPlan(
+            people = listOf(
+                FakeModelProvider.createGreetingPerson(
+                    name = "Иван Петров",
+                    fromId = 101,
+                    mention = "@ivan_petrov",
+                ),
+            ),
+        )
+
+        val response = command(port = port).execute(
+            FakeGreetingProvider.createGenerateGreetingTextCommandRequest(DATE, plan),
+        )
+
+        assertEquals("С днём рождения, @ivan_petrov!", response.text.value)
+    }
+
+    @Test
+    fun `a generated birthday text replaces a plain full name with the mention`() {
+        val port = FakeGenerateGreetingTextPort(
+            response = FakeGreetingPortProvider.createGenerateGreetingTextResponse(
+                text = FakeVoProvider.createMessageText("С днём рождения, Иван Петров!"),
+            ),
+        )
+        val plan = FakeGreetingProvider.createBirthdayGreetingPlan(
+            people = listOf(
+                FakeModelProvider.createGreetingPerson(
+                    name = "Иван Петров",
+                    fromId = 101,
+                    mention = "@ivan_petrov",
+                ),
+            ),
+        )
+
+        val response = command(port = port).execute(
+            FakeGreetingProvider.createGenerateGreetingTextCommandRequest(DATE, plan),
+        )
+
+        assertEquals("С днём рождения, @ivan_petrov!", response.text.value)
+    }
+
+    @Test
+    fun `a generated birthday text without the person falls back to the mention template`() {
+        val port = FakeGenerateGreetingTextPort(
+            response = FakeGreetingPortProvider.createGenerateGreetingTextResponse(
+                text = FakeVoProvider.createMessageText("С днём рождения!"),
+            ),
+        )
+        val plan = FakeGreetingProvider.createBirthdayGreetingPlan(
+            people = listOf(
+                FakeModelProvider.createGreetingPerson(
+                    name = "Иван Петров",
+                    fromId = 101,
+                    mention = "@ivan_petrov",
+                ),
+            ),
+        )
+
+        val response = command(port = port).execute(
+            FakeGreetingProvider.createGenerateGreetingTextCommandRequest(DATE, plan),
+        )
+
+        assertEquals("С днём рождения, @ivan_petrov!", response.text.value)
     }
 
     @ParameterizedTest
@@ -285,7 +357,7 @@ class GenerateGreetingTextCommandTest {
                         FakeModelProvider.createGreetingPerson(name = "Анна Смирнова", fromId = 102),
                     ),
                 ),
-                expected = "С днём рождения, Ёлкин Иван, Анна Смирнова!",
+                expected = "С днём рождения, @id101, @id102!",
                 expectedOccasion = "День рождения",
                 expectedPeople = listOf("Ёлкин Иван", "Анна Смирнова"),
             ),

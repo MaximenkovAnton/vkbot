@@ -8,7 +8,7 @@
 Справка — ветка шага 3 `journey-answer`: после `requiredAnswer=true` бот публикует ровно одно обычное
 сообщение `ANSWER_MESSAGE` с захардкоженным русским текстом, минуя `ai-answer` и `MESSAGE_REQUIRE_ANSWER`.
 Строки маршрутизации ниже действуют только при `requiredAnswer=true` (в групповом чате — упоминание бота
-в тексте или forward от бота,
+в тексте или пересланное сообщение, адресованное боту,
 [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt:22-33`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L22-L33)).
 Спам-этап идёт раньше `requiredAnswer`: при `spamProbability >= decision.spam-threshold` публикуется
 спам-уведомление, а не справка, и это возможно даже при `requiresAnswer=false`. «Без вызова модели» ниже
@@ -97,7 +97,7 @@
   того же ленивого вызова, без дополнительного вызова), СИСТЕМА ДОЛЖНА не публиковать
   `MESSAGE_REQUIRE_ANSWER`/`NEWS_DIGEST_REQUESTED` и не запускать AI-ответ. Test:
   [`src/processor/src/test/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInputTest.kt`](../../src/processor/src/test/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInputTest.kt).
-- **AC-bot-help-5** — КОГДА `requiresAnswer=false` (в группе нет упоминания или forward от бота),
+- **AC-bot-help-5** — КОГДА `requiresAnswer=false` (в группе нет упоминания и нет пересланного сообщения, адресованного боту),
   СИСТЕМА ДОЛЖНА не выполнять маршрутизацию по интенту: нет `ANSWER_MESSAGE` со справкой, нет
   `MESSAGE_REQUIRE_ANSWER` и `NEWS_DIGEST_REQUESTED`; спам-уведомление возможно, потому что спам-этап
   идёт до `requiredAnswer`. Test:
@@ -107,6 +107,6 @@
 
 - `/help` с аргументами не поддерживаются как команда — детерминированный `GENERAL` без справки;
   `/start`, `!help` не поддерживаются; «что нового» — только через интент модели.
-- В групповом чате справка подчиняется `requiredAnswer`: нужно упоминание бота или forward от бота.
+- В групповом чате справка подчиняется `requiredAnswer`: нужно упоминание бота или пересланное сообщение, адресованное боту.
 - Спам-этап имеет приоритет над точной командой и может дать уведомление при `requiresAnswer=false`.
 - Доставка событий at-least-once: повторная доставка может дать повторную справку; дедупликации нет.

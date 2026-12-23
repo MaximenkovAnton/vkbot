@@ -18,10 +18,7 @@ open class MessageMapper {
         val messageDto = messageJson?.let { MessageDto.fromJson(it) }
         val groupId = body.getJsonNumber("group_id")?.longValue()
 
-        val fwdMessages = messageDto?.fwdMessages?.map { toDomainMessage(it, groupId) } ?: emptyList()
-        val replyToAsForwarded = listOfNotNull(messageDto?.replyTo?.let { toDomainMessage(it, groupId) })
-        val wallMessages = messageDto?.wallAttachments?.map { toDomainMessage(it, groupId) } ?: emptyList()
-        val forwardedMessages = fwdMessages + replyToAsForwarded + wallMessages
+        val forwardedMessages = messageDto?.let { forwardedMessages(it, groupId) } ?: emptyList()
 
         return Message.of(
             groupId = groupId,
@@ -43,8 +40,15 @@ open class MessageMapper {
         peerId = messageDto.peerId,
         conversationMessageId = messageDto.conversationMessageId,
         messageText = messageDto.text.ifEmpty { null },
-        forwardedMessages = messageDto.fwdMessages?.map { toDomainMessage(it, groupId) } ?: emptyList(),
+        forwardedMessages = forwardedMessages(messageDto, groupId),
     )
+
+    private fun forwardedMessages(
+        messageDto: MessageDto,
+        groupId: Long?,
+    ): List<Message> = (messageDto.fwdMessages?.map { toDomainMessage(it, groupId) } ?: emptyList()) +
+        listOfNotNull(messageDto.replyTo?.let { toDomainMessage(it, groupId) }) +
+        messageDto.wallAttachments.map { toDomainMessage(it, groupId) }
 
     private fun toDomainMessage(wall: WallAttachmentDto, groupId: Long?): Message = Message.of(
         groupId = groupId,

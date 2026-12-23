@@ -14,6 +14,7 @@ class SendVkMessageCommandImpl(private val vkSendMessageOutputPort: VkSendMessag
                 messageText = request.message,
                 forwardedMessage = request.forwardedMessages,
                 rand = request.rand,
+                disableMentions = request.disableMentions,
             ),
         )
         return response

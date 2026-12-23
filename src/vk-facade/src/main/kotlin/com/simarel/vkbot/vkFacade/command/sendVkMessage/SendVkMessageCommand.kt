@@ -9,6 +9,12 @@ import com.simarel.vkbot.vkFacade.domain.ForwardedMessages
 
 interface SendVkMessageCommand : Command<SendVkMessageCommandRequest, SendVkMessageCommandResponse>
 
-class SendVkMessageCommandRequest(val peerId: PeerId, val message: MessageText, val forwardedMessages: ForwardedMessages?, val rand: Int = 0) : CommandRequest
+class SendVkMessageCommandRequest(
+    val peerId: PeerId,
+    val message: MessageText,
+    val forwardedMessages: ForwardedMessages?,
+    val rand: Int = 0,
+    val disableMentions: Boolean = true,
+) : CommandRequest
 
 class SendVkMessageCommandResponse : CommandResponse

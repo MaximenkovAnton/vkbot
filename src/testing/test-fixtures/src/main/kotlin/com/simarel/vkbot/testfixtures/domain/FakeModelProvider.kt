@@ -108,10 +108,15 @@ object FakeModelProvider {
     fun createGreetingPerson(
         name: String = "Иван Петров",
         fromId: Long? = null,
-    ) = GreetingPerson(
-        name = name,
-        fromId = FakeVoProvider.createFromId(fromId),
-    )
+        mention: String? = null,
+    ): GreetingPerson {
+        val id = FakeVoProvider.createFromId(fromId)
+        return GreetingPerson(
+            name = name,
+            fromId = id,
+            mention = mention ?: "@id${id.value}",
+        )
+    }
 
     fun createResponseMessage(
         messageText: MessageText? = null,

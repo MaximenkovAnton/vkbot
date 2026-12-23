@@ -14,6 +14,7 @@ class VkSendMessageOutputRequest(
     val messageText: MessageText,
     val forwardedMessage: ForwardedMessages? = null,
     val rand: Int = 0,
+    val disableMentions: Boolean = true,
 ) : OutputPortRequest
 
 class VkSendMessageOutputResponse : OutputPortResponse

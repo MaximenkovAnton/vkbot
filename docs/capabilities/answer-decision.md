@@ -64,6 +64,17 @@ Kill-switch'и останавливают вызов decision-модели и PI
 сформулированы в тексте вопроса, классифицирует модель. Детект анализирует только
 `message.messageText`: `forwardedMessages` и вложения не проверяются.
 
+Первый вопрос decision-модели — `spam`, `YesNoQuestion` с текстом:
+
+```
+Это нежелательная реклама, накрутка, мошенничество или навязчивое продвижение? Считай «нет» для обычных сообщений, обсуждений, жалоб и вопросов о рекламе, мошенничестве или рассылках и для шуток: упоминание этих тем само по себе не делает сообщение нежелательным.
+```
+
+Критерий класса `spam` в `class`: `Навязчивая реклама, обман, накрутка, казино, крипта, заработок, продажа
+баз, фишинг-ссылка`. В тексте вопроса и критерия нет слова «спам»: сообщение с этим словом не получает
+высокую вероятность только из-за него, а обычные обсуждения, жалобы, вопросы и шутки прямо отнесены к
+«нет» (ADR 2026-12-23-spam-rubric-word-spam).
+
 Третий вопрос decision-модели (`intent` = `help`/`news`/`profile`/`general`) вычисляется в том же вызове и попадает
 в `DecisionAnalysis.intent`. После `requiredAnswer=true` маршрутизация по итоговому интенту:
 
@@ -103,8 +114,8 @@ fail-open), интент-этап делает ровно один ленивы�
 | отправитель не человек (`!fromId.isHuman()`) | не нужен |
 | не групповой чат (`!peerId.isGroupChat()`) | нужен |
 | текст начинается с `!` или `\` | не нужен |
-| текст содержит `vk.bot.mention` | нужен |
-| последнее пересланное сообщение — от бота (`fromId == vk.bot.id`) | нужен |
+| текст содержит собственное упоминание бота (`MessageText.mentionsBot`: `vk.bot.mention`, `vk.bot.id`, `vk.group.id` или собственный токен `id`/`club`/`public`) | нужен |
+| пересланное сообщение (в том числе вложенное) адресовано боту: автор — бот, есть собственное упоминание или просьба ответить `ответь`/`ответьте` | нужен |
 | иначе | не нужен |
 
 ## Где это в коде
@@ -114,11 +125,12 @@ fail-open), интент-этап делает ровно один ленивы�
 | `MESSAGE_RECEIVED` из `all-events-queue` | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/adapter/input/event/messageReceived/MessageReceivedEventProcessor.kt:12-22`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/adapter/input/event/messageReceived/MessageReceivedEventProcessor.kt#L12-L22) |
 | конструктор (обе ветки, оба kill-switch) и координация: decision-этап, jailbreak-ветка, `requiredAnswer`, ленивый интент-вызов, маршрутизация и публикация `ANSWER_MESSAGE`/`NEWS_DIGEST_REQUESTED`/`PROFILE_REQUESTED`/`MESSAGE_REQUIRE_ANSWER` | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInput.kt:33-157`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInput.kt#L33-L157) |
 | правило порога спама | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isSpam/IsSpamCommand.kt:9-23`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isSpam/IsSpamCommand.kt#L9-L23) |
+| рубрика `spam`: нежелательная реклама/накрутка/мошенничество без ключевого слова «спам», отрицательные примеры для обсуждений, жалоб, вопросов и шуток | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/adapter/output/decision/DecisionModelOutputAdapter.kt:32-35`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/adapter/output/decision/DecisionModelOutputAdapter.kt#L32-L35) |
 | правило порога jailbreak | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isJailbreak/IsJailbreakCommand.kt:9-23`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isJailbreak/IsJailbreakCommand.kt#L9-L23) |
 | decision-порт | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/port/output/decision/AnalyzeMessageOutputPort.kt:9-13`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/port/output/decision/AnalyzeMessageOutputPort.kt#L9-L13) |
 | клиент decision-модели: четыре вопроса, критерии интентов, пустой вход, ошибки, маппинг | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/adapter/output/decision/DecisionModelOutputAdapter.kt:75-172`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/adapter/output/decision/DecisionModelOutputAdapter.kt#L75-L172) |
 | домен: `jailbreakProbability` и валидация `[0,1]` | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/domain/decision/DecisionAnalysis.kt:7-43`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/domain/decision/DecisionAnalysis.kt#L7-L43) |
-| правила решения | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt:22-33`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L22-L33) |
+| правила решения, включая пересланное сообщение с обращением к боту | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt:25-48`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L25-L48) |
 | справка: текст и подстановка `vk.bot.mention` | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/help/BuildHelpTextCommand.kt:10-36`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/help/BuildHelpTextCommand.kt#L10-L36) |
 | точная команда `/help`/`/помощь`, граница «с аргументами → `GENERAL`» и детерминированный `GENERAL` для одиночного упоминания бота | [`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt:10-55`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt#L10-L55), [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt:17-46`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt#L17-L46) |
 | предикаты человека и группового чата | [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/FromId.kt:16-18`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/FromId.kt#L16-L18), [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/PeerId.kt:15-17`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/PeerId.kt#L15-L17) |
@@ -190,6 +202,12 @@ decision-этап. WARNING при отказе содержит только `pe
   просьба сведений о конкретном участнике чата, вопросы о боте и о явлениях отнесены к `general`;
   нерезолвленный в `profile-dossier` адресат уходит в `MESSAGE_REQUIRE_ANSWER`; `Amends`
   ADR 2026-11-09-decision-runtime-spam-policy и ADR 2026-11-10-profile-dossier.
+- ADR 2026-12-23-spam-rubric-word-spam — рубрика `spam` больше не содержит слова «спам» и прямо
+  относит обычные обсуждения, жалобы, вопросы и шутки к «нет»; `Amends` ADR
+  2026-11-09-decision-runtime-spam-policy.
+- ADR 2026-12-23-forwarded-bot-answer-request — пересланное сообщение, адресованное боту (упоминание,
+  `ответь`, вложенный ответ), требует ответа и передаёт вложенный контекст в `ai-answer`; `Amends`
+  ADR 2026-12-11-bare-bot-mention-not-profile.
 - ADR 2026-12-11-bare-bot-mention-not-profile — сообщение без содержания после удаления собственных
   упоминаний бота получает детерминированный `general` и `MESSAGE_REQUIRE_ANSWER`; `profile-dossier`
   не строит досье по цитате; `Amends` ADR 2026-11-19-profile-intent-false-positives и ADR
@@ -327,19 +345,40 @@ decision-этап. WARNING при отказе содержит только `pe
   [`src/share/src/test/kotlin/com/simarel/vkbot/share/domain/vo/MessageTextTest.kt`](../../src/share/src/test/kotlin/com/simarel/vkbot/share/domain/vo/MessageTextTest.kt)
   (`isBotMentionOnly returns true for a message that is only the bot mention`,
   `isBotMentionOnly returns false when the bot mention is part of a request`).
+- **AC-answer-decision-21** — КОГДА decision-модель вызвана, вопрос `spam` и критерий класса `spam`
+  НЕ ДОЛЖНЫ содержать слово «спам», а текст вопроса ДОЛЖЕН относить обычные сообщения, обсуждения,
+  жалобы, вопросы и шутки к «нет»; при этом порядок четырёх вопросов, тип `YesNoQuestion` и ключ `spam`
+  не меняются. Test:
+  [`src/processor/src/test/kotlin/com/simarel/vkbot/processor/adapter/output/decision/DecisionModelOutputAdapterTest.kt`](../../src/processor/src/test/kotlin/com/simarel/vkbot/processor/adapter/output/decision/DecisionModelOutputAdapterTest.kt)
+  (`spam question and criteria do not key on the word spam`),
+  [`src/app/src/test/kotlin/com/simarel/vkbot/integration/DecisionModelIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/DecisionModelIntegrationTest.kt).
+- **AC-answer-decision-22** — КОГДА человек в групповом чате пересылает сообщение без своего текста и
+  пересланное сообщение (в том числе вложенное) адресовано боту — содержит собственное упоминание,
+  просьбу ответить `ответь`/`ответьте` или отправлено ботом, — СИСТЕМА ДОЛЖНА вернуть `requiresAnswer=true`
+  и направить сообщение в `MESSAGE_REQUIRE_ANSWER`; КОГДА пересланное сообщение — обычный текст без
+  обращения к боту, `requiresAnswer=false` (вне личного чата). Test:
+  [`src/processor/src/test/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommandTest.kt`](../../src/processor/src/test/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommandTest.kt),
+  [`src/share/src/test/kotlin/com/simarel/vkbot/share/domain/vo/MessageTextTest.kt`](../../src/share/src/test/kotlin/com/simarel/vkbot/share/domain/vo/MessageTextTest.kt)
+  (`mentionsBot returns true for every own mention form`, `isBotReplyRequest returns true for a request to answer`),
+  [`src/app/src/test/kotlin/com/simarel/vkbot/integration/VkLongPollIntegrationTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/VkLongPollIntegrationTest.kt)
+  (`forwarded message addressed to the bot is answered from the nested reply`).
 
 ## Пробелы приёмки
 
-- Сами правила `IsRequireAnswerCommandImpl` не покрыты ни одним тестом: в тесте use case подставлен
-  `FakeIsRequireAnswerCommand`, поэтому все ветви таблицы выше держатся только на коде
-  ([`src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt:22-33`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L22-L33)).
+- Правила `IsRequireAnswerCommandImpl` покрыты `IsRequireAnswerCommandTest`, а сквозная цепочка «пересылка
+  с вложенным `reply_message` → requiredAnswer → ai-answer → VK» — `VkLongPollIntegrationTest`
+  (`forwarded message addressed to the bot is answered from the nested reply`); use case в юнит-тестах
+  по-прежнему работает с `FakeIsRequireAnswerCommand`.
+- Рубрика `spam` переписана без замера на живом `d1` (`DECISION_URL` в окружении разработки нет);
+  ожидается снятие ложного срабатывания на слове «спам», но калибровка на реальном корпусе —
+  следующий шаг.
 - Интент-вызов в личных чатах — новый PII-поток (решение человека по личным чатам, Q2=B), общий контур —
   §«PII и логи» в [`docs/development/configuration.md`](../development/configuration.md); спам/jailbreak-kill-switch'и гасят только decision-этап,
   полный откат decision-модели — предыдущий образ.
 - `/help` с аргументами или `@`-суффиксом — детерминированный `general`: справки нет, аргументы не
   поддерживаются; `/start`, `!help` — не команды, интент решает модель.
 - «Что нового» отвечает сводкой только после `requiredAnswer=true` (в группе — упоминание бота или
-  forward от бота). LLM-вызов на каждый запрос, rate limit и дедупликации нет; календарный день сводки
+  пересланное сообщение, адресованное боту). LLM-вызов на каждый запрос, rate limit и дедупликации нет; календарный день сводки
   считается в offset-е сообщения (Long Poll отдаёт UTC) — подробности в [`chat-news-digest.md`](./chat-news-digest.md).
 - Спам- и jailbreak-ответы — только уведомления: модерации, удаления, бана и лимита ответов нет; доставка
   событий at-least-once, поэтому повторная доставка может дать повторный ответ.

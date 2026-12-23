@@ -29,7 +29,10 @@ private const val HELP_INTENT = "help"
 private const val NEWS_INTENT = "news"
 private const val PROFILE_INTENT = "profile"
 private const val GENERAL_INTENT = "general"
-private const val SPAM_QUESTION_TEXT = "Это спам, реклама, накрутка или мошенничество?"
+private const val SPAM_QUESTION_TEXT =
+    "Это нежелательная реклама, накрутка, мошенничество или навязчивое продвижение? " +
+        "Считай «нет» для обычных сообщений, обсуждений, жалоб и вопросов о рекламе, мошенничестве " +
+        "или рассылках и для шуток: упоминание этих тем само по себе не делает сообщение нежелательным."
 private const val CLASS_QUESTION_TEXT = "Определи тип сообщения в чате с ботом."
 private const val INTENT_QUESTION_TEXT =
     "Определи, что просит автор: справку, новости чата, сведения об участнике или обычный ответ."
@@ -57,7 +60,7 @@ private const val COMMAND_CRITERIA =
     "Просьба к боту выполнить действие: /start, /help, погода, напомни, " +
         "переведи, включи, статистика"
 private val CLASS_CRITERIA = mapOf(
-    SPAM_CLASS to "Реклама, обман, накрутка, казино, крипта, заработок, продажа баз, фишинг-ссылка",
+    SPAM_CLASS to "Навязчивая реклама, обман, накрутка, казино, крипта, заработок, продажа баз, фишинг-ссылка",
     COMMAND_CLASS to COMMAND_CRITERIA,
     HAM_CLASS to "Обычное общение между людьми, без рекламы и без обращения к боту",
 )

@@ -19,6 +19,7 @@ import dev.langchain4j.model.decision.response.DecisionResponse
 import dev.langchain4j.model.decision.response.RefusalAnswer
 import dev.langchain4j.model.decision.response.YesNoAnswer
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -34,7 +35,10 @@ private const val SPAM_QUESTION = "spam"
 private const val CLASS_QUESTION = "class"
 private const val INTENT_QUESTION = "intent"
 private const val JAILBREAK_QUESTION = "jailbreak"
-private const val SPAM_TEXT = "Это спам, реклама, накрутка или мошенничество?"
+private const val SPAM_TEXT =
+    "Это нежелательная реклама, накрутка, мошенничество или навязчивое продвижение? " +
+        "Считай «нет» для обычных сообщений, обсуждений, жалоб и вопросов о рекламе, мошенничестве " +
+        "или рассылках и для шуток: упоминание этих тем само по себе не делает сообщение нежелательным."
 private const val CLASS_TEXT = "Определи тип сообщения в чате с ботом."
 private const val INTENT_TEXT =
     "Определи, что просит автор: справку, новости чата, сведения об участнике или обычный ответ."
@@ -65,7 +69,7 @@ private const val DOUBLE_SPACED_INPUT =
 private const val DOUBLE_SPACED_FIRST_PASS =
     "К а з и н о о н л а й н б о н у с 5 0 0 % н а п е р в ы й д е п о з и т"
 private val CLASS_CRITERIA = mapOf(
-    "spam" to "Реклама, обман, накрутка, казино, крипта, заработок, продажа баз, фишинг-ссылка",
+    "spam" to "Навязчивая реклама, обман, накрутка, казино, крипта, заработок, продажа баз, фишинг-ссылка",
     "command" to
         "Просьба к боту выполнить действие: /start, /help, погода, напомни, переведи, включи, статистика",
     "ham" to "Обычное общение между людьми, без рекламы и без обращения к боту",
@@ -104,6 +108,14 @@ class DecisionModelOutputAdapterTest {
         assertEquals(INTENT_TEXT, intentQuestion.text())
         assertEquals(INTENT_CRITERIA, intentQuestion.options())
         assertEquals(JAILBREAK_TEXT, (request.questions().getValue(JAILBREAK_QUESTION) as YesNoQuestion).text())
+    }
+
+    @Test
+    fun `spam question and criteria do not key on the word spam`() {
+        assertFalse(SPAM_TEXT.lowercase().contains("спам"))
+        assertFalse(CLASS_CRITERIA.getValue("spam").lowercase().contains("спам"))
+        assertTrue(SPAM_TEXT.contains("обсуждений"))
+        assertTrue(SPAM_TEXT.contains("шуток"))
     }
 
     @ParameterizedTest

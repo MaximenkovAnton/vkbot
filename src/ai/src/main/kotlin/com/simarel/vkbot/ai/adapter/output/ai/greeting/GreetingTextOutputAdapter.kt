@@ -65,12 +65,13 @@ class GreetingTextOutputAdapter @Inject constructor(
 
     private fun personBlock(person: GreetingPerson, knowledge: UserKnowledge?): SubjectBlock {
         val body = knowledge?.let(::knowledgeBody).orEmpty()
+        val subject = "$PERSON_PREFIX${person.mention} (${person.name})"
         if (body.isEmpty()) {
-            return SubjectBlock("$PERSON_PREFIX${person.name}", hasFacts = false)
+            return SubjectBlock(subject, hasFacts = false)
         }
         val indented = body.lines().filter(String::isNotBlank).joinToString("\n") { line -> "$INDENT$line" }
         return SubjectBlock(
-            "$PERSON_PREFIX${person.name}\n$INDENT$PERSON_FACTS_HEADER\n$indented",
+            "$subject\n$INDENT$PERSON_FACTS_HEADER\n$indented",
             hasFacts = true,
         )
     }

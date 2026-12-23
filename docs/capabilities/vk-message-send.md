@@ -15,6 +15,11 @@
 (`PlainMessageSendUsecase`, `forwardedMessages = null`); плоский `random_id` — SHA-256 от текста и peer_id
 (`RandomId.of(peerId, messageText)`). Плоскую ветку использует `daily-greetings`.
 
+`disable_mentions` передаётся в `messages.send` параметром запроса: ответы и сводки сохраняют прежнее
+`1` (уведомления об упоминаниях в них выключены), а плоская ветка поздравлений передаёт `0`, чтобы
+упоминание именинника в тексте сработало как уведомление (ADR 2026-12-23-birthday-greeting-mentions).
+Параметр больше не задан общей `@ClientQueryParam`, поэтому `users.get` и `groups.getById` его не получают.
+
 Отправку используют продуктовые ветки: ответ на сообщение (`ai-answer`), спам-уведомление и справка
 (`answer-decision`), сводка «что нового» (`chat-news-digest`), доставка саммари (`conversation-summary`) и
 поздравления (`daily-greetings`), поэтому это отдельная возможность, а не часть генерации ответа.
@@ -31,7 +36,7 @@
 | входной контракт для обоих потребителей | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/port/input/vk/VkSendMessageInputPort.kt:9-16`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/port/input/vk/VkSendMessageInputPort.kt#L9-L16) |
 | команда отправки | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/command/sendVkMessage/SendVkMessageCommandImpl.kt:8-20`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/command/sendVkMessage/SendVkMessageCommandImpl.kt#L8-L20) |
 | выходной порт и HTTP-адаптер к VK | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/port/output/vk/VkSendMessageOutputPort.kt:10-17`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/port/output/vk/VkSendMessageOutputPort.kt#L10-L17), [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapter.kt:18-29`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapter.kt#L18-L29) |
-| REST-клиент VK: `POST /messages.send` | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkClient.kt:18-25`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkClient.kt#L18-L25) |
+| REST-клиент VK: `POST /messages.send`, включая `disable_mentions` | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkClient.kt:16-26`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkClient.kt#L16-L26) |
 | формат forward-блока | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/domain/ForwardedMessages.kt:5-15`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/domain/ForwardedMessages.kt#L5-L15) |
 | плоская отправка без forward (потребитель `daily-greetings`) | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecase.kt`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecase.kt) |
 | входной порт плоской отправки | [`src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/port/input/vk/VkSendPlainMessageInputPort.kt`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/port/input/vk/VkSendPlainMessageInputPort.kt) |
@@ -74,6 +79,8 @@
 - ADR 2026-10-28-in-process-ports-instead-of-loopback-rest — `ANSWER_MESSAGE` идёт событием, а не синхронным вызовом из `ai`.
 - ADR 2026-10-28-configuration-and-secrets — токен и версия API в конфигурации, заголовок `Authorization: Bearer` — в конфиге клиента.
 - ADR 2026-11-23-inbox-and-poller-lease — источник `random_id`: inbox id входящего с fallback на SHA-256 для synthetic и старых событий.
+- ADR 2026-12-23-birthday-greeting-mentions — `disable_mentions` стал параметром отправки: плоская
+  ветка поздравлений передаёт `0`, остальные сохраняют `1`; `Amends` ADR 2026-11-07-daily-greetings.
 
 ## Acceptance criteria
 
@@ -81,19 +88,26 @@
   `SendVkMessageCommand` с `peer_id` и текстом ответа. Test:
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/MessageSendUsecaseTest.kt:12-34`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/MessageSendUsecaseTest.kt#L12-L34).
 - **AC-vk-message-send-2** — КОГДА отправка успешна, СИСТЕМА ДОЛЖНА передать в `VkClient.sendMessage`
-  peer_id, текст и `rand`. Test:
+  peer_id, текст, `rand` и `disable_mentions` (`1` по умолчанию, `0` при явном включении упоминаний).
+  Test:
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt:14-27`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt#L14-L27),
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/command/sendVkMessage/SendVkMessageCommandImplTest.kt:12-25`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/command/sendVkMessage/SendVkMessageCommandImplTest.kt#L12-L25).
 - **AC-vk-message-send-3** — КОГДА VK API вернул ошибку, СИСТЕМА ДОЛЖНА бросить `VkException`, чтобы
   событие ушло в retry. Test:
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt:29-45`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt#L29-L45).
 - **AC-vk-message-send-4** — КОГДА план поздравления отправляется плоской веткой, СИСТЕМА ДОЛЖНА вызвать
-  `SendVkMessageCommand` с `peer_id`, текстом, `forwardedMessages = null` и непустым детерминированным
-  `random_id`. Test:
+  `SendVkMessageCommand` с `peer_id`, текстом, `forwardedMessages = null`, непустым детерминированным
+  `random_id` и `disableMentions = false`. Test:
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt).
 - **AC-vk-message-send-5** — КОГДА peer и текст совпадают, СИСТЕМА ДОЛЖНА дать тот же `random_id`; при
   смене peer или текста — другой; `0` заменяется на `1`. Test:
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/domain/RandomIdTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/domain/RandomIdTest.kt),
+  [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt).
+- **AC-vk-message-send-7** — КОГДА `VkSendMessageOutputRequest.disableMentions = false`, СИСТЕМА ДОЛЖНА
+  передать в VK `disable_mentions=0`; по умолчанию — `1`; плоская ветка поздравлений всегда передаёт
+  `false`. Test:
+  [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapterTest.kt)
+  (`send vk message enables mentions when requested`),
   [`src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt`](../../src/vk-facade/src/test/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecaseTest.kt).
 - **AC-vk-message-send-6** — КОГДА исходное сообщение несёт `inboxMessageId`, СИСТЕМА ДОЛЖНА взять
   `random_id` из него по формуле `((id - 1) mod 2_147_483_647) + 1` — положительный int32, `0` невозможен,

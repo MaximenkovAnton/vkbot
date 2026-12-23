@@ -28,6 +28,7 @@ class PlainMessageSendUsecaseTest {
         assertEquals(peerId, commandRequest.peerId)
         assertEquals(messageText, commandRequest.message)
         assertNull(commandRequest.forwardedMessages)
+        assertEquals(false, commandRequest.disableMentions)
     }
 
     @Test

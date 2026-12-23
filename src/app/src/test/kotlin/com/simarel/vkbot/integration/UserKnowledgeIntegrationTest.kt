@@ -116,7 +116,7 @@ class UserKnowledgeIntegrationTest {
         stubChatReply(ANSWER_RUBRIC, ANSWER_REPLY)
         stubChatReply(PROFILE_RUBRIC, PROFILE_REPLY)
         stubChatReply(NEWS_RUBRIC, NEWS_REPLY)
-        stubChatReply(GREETING_RUBRIC, GREETING_TEXT)
+        stubChatReply(GREETING_RUBRIC, GREETING_REPLY)
     }
 
     @AfterEach
@@ -621,7 +621,8 @@ class UserKnowledgeIntegrationTest {
         const val ANSWER_REPLY = "Ответ с знаниями из чата"
         const val PROFILE_REPLY = "Досье с знаниями из чата"
         const val NEWS_REPLY = "Сводка новостей с интересами"
-        const val GREETING_TEXT = "С днём рождения, Иван Петров!"
+        const val GREETING_REPLY = "С днём рождения, Иван Петров!"
+        const val GREETING_TEXT = "С днём рождения, @ivan_knowledge!"
 
         const val FACT_MESSAGE_ID = 910_001L
         const val QUESTION_MESSAGE_ID = 910_002L

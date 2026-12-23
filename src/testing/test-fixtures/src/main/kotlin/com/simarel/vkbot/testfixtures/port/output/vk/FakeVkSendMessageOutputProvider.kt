@@ -7,8 +7,10 @@ object FakeVkSendMessageOutputProvider {
     fun createRequest(
         peerId: Long? = null,
         messageText: String? = null,
+        disableMentions: Boolean = true,
     ) = VkSendMessageOutputRequest(
         peerId = FakeVoProvider.createPeerId(peerId),
         messageText = FakeVoProvider.createMessageText(messageText),
+        disableMentions = disableMentions,
     )
 }

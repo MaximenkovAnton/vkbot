@@ -505,6 +505,36 @@ class CollectGreetingPlansCommandTest {
         }
     }
 
+    @Test
+    fun `birthday people carry the screen-name mention or the id mention`() {
+        val groupChat = FakeVoProvider.createPeerId(2_000_000_001)
+        val withScreenName = FakeVoProvider.createFromId(101)
+        val withoutScreenName = FakeVoProvider.createFromId(102)
+        val screenNameProfile = FakeModelProvider.createVkUserProfile(
+            id = withScreenName.value,
+            firstName = "Иван",
+            lastName = "Петров",
+            screenName = "ivan_petrov",
+        )
+        val idProfile = FakeModelProvider.createVkUserProfile(
+            id = withoutScreenName.value,
+            firstName = "Анна",
+            lastName = "Смирнова",
+            screenName = null,
+        )
+
+        val response = command(
+            userChats = mapOf(
+                withScreenName to setOf(groupChat),
+                withoutScreenName to setOf(groupChat),
+            ),
+            profileResponses = listOf(listOf(screenNameProfile, idProfile)),
+        ).execute(FakeGreetingProvider.createCollectGreetingPlansRequest(PLAIN_DAY))
+
+        val plan = response.plans.single() as GreetingPlan.BirthdayGreeting
+        assertEquals(listOf("@id102", "@ivan_petrov"), plan.people.map { it.mention })
+    }
+
     private fun GreetingPlan.BirthdayGreeting.names(): List<String> = people.map { it.name }
 
     private fun command(
