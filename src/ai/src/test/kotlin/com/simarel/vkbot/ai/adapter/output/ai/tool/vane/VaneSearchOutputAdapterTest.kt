@@ -15,26 +15,52 @@ import java.util.stream.Stream
 class VaneSearchOutputAdapterTest {
 
     @Test
-    fun `execute picks the first provider that has both a chat and an embedding model`() {
-        val chatOnly = FakeVaneProvider.createVaneProvider(id = "chat-only", embeddingModels = null)
+    fun `execute picks the first chat provider and prefers a mixed embedding provider`() {
+        val chatOnly = FakeVaneProvider.createVaneProvider(id = "chat-only", embeddingModels = emptyList())
         val embeddingOnly = FakeVaneProvider.createVaneProvider(id = "embedding-only", chatModels = emptyList())
-        val complete = FakeVaneProvider.createVaneProvider(id = "complete")
-        val later = FakeVaneProvider.createVaneProvider(id = "later")
+        val mixed = FakeVaneProvider.createVaneProvider(
+            id = "mixed",
+            chatModels = listOf(
+                FakeVaneProvider.createVaneModel(name = "embedding-as-chat", key = "embedding-key"),
+            ),
+            embeddingModels = listOf(
+                FakeVaneProvider.createVaneModel(name = "embedding-model", key = "embedding-key"),
+            ),
+        )
         val client = RecordingVaneSearchClient(
             providersResponse = FakeVaneProvider.createVaneProvidersResponse(
-                providers = listOf(chatOnly, embeddingOnly, complete, later),
+                providers = listOf(chatOnly, embeddingOnly, mixed),
             ),
         )
 
         VaneSearchOutputAdapter(client).execute(FakeVaneProvider.createVanePortSearchRequest())
 
         val actual = client.requests.single()
-        assertEquals("complete", actual.chatModel.providerId)
-        assertEquals("complete", actual.embeddingModel.providerId)
+        assertEquals("chat-only", actual.chatModel.providerId)
+        assertEquals("chat-key", actual.chatModel.key)
+        assertEquals("mixed", actual.embeddingModel.providerId)
+        assertEquals("embedding-key", actual.embeddingModel.key)
     }
 
     @Test
-    fun `execute sends the first model keys of the selected provider with the search request`() {
+    fun `execute falls back to an embedding-only provider when no mixed provider is available`() {
+        val chatOnly = FakeVaneProvider.createVaneProvider(id = "chat-only", embeddingModels = emptyList())
+        val embeddingOnly = FakeVaneProvider.createVaneProvider(id = "embedding-only", chatModels = emptyList())
+        val client = RecordingVaneSearchClient(
+            providersResponse = FakeVaneProvider.createVaneProvidersResponse(
+                providers = listOf(chatOnly, embeddingOnly),
+            ),
+        )
+
+        VaneSearchOutputAdapter(client).execute(FakeVaneProvider.createVanePortSearchRequest())
+
+        val actual = client.requests.single()
+        assertEquals("chat-only", actual.chatModel.providerId)
+        assertEquals("embedding-only", actual.embeddingModel.providerId)
+    }
+
+    @Test
+    fun `execute sends the first model keys of the selected providers with the search request`() {
         val provider = FakeVaneProvider.createVaneProvider(
             id = "selected",
             chatModels = listOf(
@@ -134,7 +160,7 @@ class VaneSearchOutputAdapterTest {
 
     @ParameterizedTest
     @MethodSource("unavailableProviderLists")
-    fun `execute throws when no provider has both a chat and an embedding model`(providers: List<VaneProvider>) {
+    fun `execute throws when no chat or embedding provider is available`(providers: List<VaneProvider>) {
         val client = RecordingVaneSearchClient(
             providersResponse = FakeVaneProvider.createVaneProvidersResponse(providers = providers),
         )
@@ -168,6 +194,15 @@ class VaneSearchOutputAdapterTest {
             Arguments.of(listOf(FakeVaneProvider.createVaneProvider(chatModels = null))),
             Arguments.of(listOf(FakeVaneProvider.createVaneProvider(embeddingModels = null))),
             Arguments.of(listOf(FakeVaneProvider.createVaneProvider(embeddingModels = emptyList()))),
+            Arguments.of(
+                listOf(
+                    FakeVaneProvider.createVaneProvider(
+                        chatModels = listOf(
+                            FakeVaneProvider.createVaneModel(name = "embedding-model", key = "embedding-key"),
+                        ),
+                    ),
+                ),
+            ),
         )
     }
 }

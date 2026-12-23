@@ -7,9 +7,9 @@
 
 Даёт модели три инструмента на время генерации ответа: `search_web`, `search_academic`, `search_discussions`.
 Каждый — `@Tool`-метод адаптера, который делегирует в `VaneSearchCommand`; команда выбирает источники,
-режим оптимизации и подпись источников, вызывает Vane (`/api/search` после выбора провайдера через
-`/api/providers`) и форматирует ответ с нумерованными источниками. Ошибка поиска не валит ответ бота:
-команда возвращает строку `Search failed: …`.
+режим оптимизации и подпись источников, вызывает Vane (`/api/search` после выбора chat- и
+embedding-провайдеров через `/api/providers`) и форматирует ответ с нумерованными источниками. Ошибка поиска
+не валит ответ бота: команда возвращает строку `Search failed: …`.
 
 Вызывает инструменты сама модель; детерминированного пользовательского входа у возможности нет — она
 работает внутри шага `ai-answer`.
@@ -21,7 +21,7 @@
 | `@Tool search_web` / `search_academic` / `search_discussions` | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/VaneSearchToolAdapter.kt:10-32`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/VaneSearchToolAdapter.kt#L10-L32) |
 | регистрация инструментов в AI-сервисе ответа | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/UserAnswerGenerator.kt:13-16`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/UserAnswerGenerator.kt#L13-L16) |
 | команда: источники, режим, формат ответа | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/vane/VaneSearchCommand.kt:31-77`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/vane/VaneSearchCommand.kt#L31-L77) |
-| выходной адаптер: выбор провайдера, маппинг источников | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchOutputAdapter.kt:15-58`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchOutputAdapter.kt#L15-L58) |
+| выходной адаптер: выбор chat- и embedding-провайдеров, маппинг источников | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchOutputAdapter.kt:16-85`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchOutputAdapter.kt#L16-L85) |
 | REST-клиент Vane: `POST /api/search`, `GET /api/providers` | [`src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchClient.kt:11-25`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchClient.kt#L11-L25) |
 
 Конфигурация: `VANE_URL` (`quarkus.rest-client.vane.url`), таймауты Vane в
@@ -55,14 +55,16 @@
 ## Acceptance criteria
 
 - **AC-ai-tools-vane-1** — КОГДА выполняется поиск Vane, СИСТЕМА ДОЛЖНА отобразить инструмент в
-  источники/режим/подпись: Web → `["web"]`/`balanced`/`Sources`, Academic → `["academic"]`/`quality`/
-  `Academic Sources`, Discussion → `["discussions"]`/`balanced`/`Discussion Sources`; отформатировать
+  источники/режим/подпись: Web → `["web"]`/`speed`/`Sources`, Academic → `["academic"]`/`speed`/
+  `Academic Sources`, Discussion → `["discussions"]`/`speed`/`Discussion Sources`; отформатировать
   нумерованные источники; при ошибке порта вернуть строку `Search failed: <message>`, не пробрасывая
   исключение. Test:
   [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/vane/VaneSearchCommandImplTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/command/vane/VaneSearchCommandImplTest.kt).
-- **AC-ai-tools-vane-2** — КОГДА выполняется `VaneSearchOutputAdapter`, СИСТЕМА ДОЛЖНА выбрать первый
-  провайдер, у которого есть и chat-, и embedding-модель, отправить поиск с его ключами, смапить `message` и
-  `sources` (content/title/url); при отсутствии подходящего провайдера — бросить
+- **AC-ai-tools-vane-2** — КОГДА выполняется `VaneSearchOutputAdapter`, СИСТЕМА ДОЛЖНА выбрать
+  chat-модель первого провайдера, у которого есть chat-модель с ключом, не входящим в embedding-модели этого
+  провайдера, и embedding-модель провайдера с chat- и embedding-моделями (если такого нет — первого
+  провайдера с embedding-моделями); отправить поиск с их ключами, смапить `message` и `sources`
+  (content/title/url); при отсутствии chat- или embedding-провайдера — бросить
   `VaneProviderNotConfiguredException` (`VkBotAppException`, статус `EXTERNAL_FAILURE`).
   Test: [`src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchOutputAdapterTest.kt`](../../src/ai/src/test/kotlin/com/simarel/vkbot/ai/adapter/output/ai/tool/vane/VaneSearchOutputAdapterTest.kt).
 - **AC-ai-tools-vane-3** — КОГДА вызывается любой `@Tool`-метод, СИСТЕМА ДОЛЖНА делегировать в

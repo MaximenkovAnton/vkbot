@@ -14,13 +14,20 @@ class VaneSearchOutputAdapter(
 ) : VaneSearchOutputPort {
 
     override fun execute(request: VaneSearchRequest): VaneSearchResponse {
-        val providers = getAvailableProviders()
-        val provider = providers.firstOrNull()
-            ?: throw VaneProviderNotConfiguredException()
+        val providers = getProviders()
+        val chatProvider = selectChatProvider(providers)
+        val embeddingProvider = selectEmbeddingProvider(providers)
+        val chatModel = chatProvider.usableChatModels.first()
 
         val vaneRequest = VaneSearchRequest(
-            chatModel = VaneModelConfig(providerId = provider.id, key = provider.chatModels.first().key),
-            embeddingModel = VaneModelConfig(providerId = provider.id, key = provider.embeddingModels.first().key),
+            chatModel = VaneModelConfig(
+                providerId = chatProvider.id,
+                key = chatModel.key,
+            ),
+            embeddingModel = VaneModelConfig(
+                providerId = embeddingProvider.id,
+                key = embeddingProvider.embeddingModels.first().key,
+            ),
             optimizationMode = request.optimizationMode,
             sources = request.sources,
             query = request.query,
@@ -40,7 +47,16 @@ class VaneSearchOutputAdapter(
         )
     }
 
-    private fun getAvailableProviders(): List<ProviderInfo> {
+    private fun selectChatProvider(providers: List<ProviderInfo>): ProviderInfo = providers
+        .firstOrNull { it.usableChatModels.isNotEmpty() }
+        ?: throw VaneProviderNotConfiguredException()
+
+    private fun selectEmbeddingProvider(providers: List<ProviderInfo>): ProviderInfo = providers
+        .firstOrNull { it.embeddingModels.isNotEmpty() && it.chatModels.isNotEmpty() }
+        ?: providers.firstOrNull { it.embeddingModels.isNotEmpty() }
+        ?: throw VaneProviderNotConfiguredException()
+
+    private fun getProviders(): List<ProviderInfo> {
         val response = vaneClient.getProviders()
 
         return response.providers.map { provider ->
@@ -54,8 +70,6 @@ class VaneSearchOutputAdapter(
                     ModelInfo(name = it.name, key = it.key)
                 } ?: emptyList(),
             )
-        }.filter {
-            it.chatModels.isNotEmpty() && it.embeddingModels.isNotEmpty()
         }
     }
 
@@ -64,7 +78,11 @@ class VaneSearchOutputAdapter(
         val name: String,
         val chatModels: List<ModelInfo>,
         val embeddingModels: List<ModelInfo>,
-    )
+    ) {
+        val usableChatModels: List<ModelInfo> = chatModels.filter { chatModel ->
+            embeddingModels.none { embeddingModel -> embeddingModel.key == chatModel.key }
+        }
+    }
 
     private data class ModelInfo(
         val name: String,
