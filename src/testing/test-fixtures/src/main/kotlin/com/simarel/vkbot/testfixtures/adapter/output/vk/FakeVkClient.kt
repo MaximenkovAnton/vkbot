@@ -20,8 +20,9 @@ class FakeVkClient(
         message: String,
         rand: Int,
         forwardMessages: String?,
+        disableMentions: Int,
     ): VkResponseDto {
-        sendMessageParameterCalls.add(SendMessageParameter(peerId, message, rand))
+        sendMessageParameterCalls.add(SendMessageParameter(peerId, message, rand, disableMentions))
         return vkResponseDto ?: VkResponseDto(error = null)
     }
 
@@ -35,7 +36,12 @@ class FakeVkClient(
         return vkGroupsResponseDto ?: VkGroupsResponseDto(response = null, error = null)
     }
 
-    data class SendMessageParameter(val peerId: Long, val message: String, val rand: Int)
+    data class SendMessageParameter(
+        val peerId: Long,
+        val message: String,
+        val rand: Int,
+        val disableMentions: Int,
+    )
     data class GetUsersParameter(val userIds: String, val fields: String)
     data class GetGroupsParameter(val groupIds: String)
 }

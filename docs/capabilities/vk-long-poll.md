@@ -8,7 +8,9 @@
 `receiver` сам опрашивает Bots Long Poll API: `groups.getLongPollServer` через REST-клиент
 `configKey = "vk"` (`https://api.vk.ru/method`), затем циклический `a_check` по адресу `server` из ответа —
 `{server}?act=a_check&key=…&ts=…&wait=25`. Обновления `message_new`/`message_reply` проходят DMZ-маппинг и
-становятся доменным `Message`; публикуется `MESSAGE_NEW`. Позиция опроса `ts` лежит в PostgreSQL в таблице
+становятся доменным `Message`; публикуется `MESSAGE_NEW`. Маппинг сохраняет вложенный контекст: для
+пересланного сообщения его собственные `fwd_messages`, `reply_message` и вложения `wall` попадают в
+`forwardedMessages` рекурсивно, поэтому `ai-answer` видит сообщение, на которое отвечала пересылка. Позиция опроса `ts` лежит в PostgreSQL в таблице
 `long_poll_position` и сохраняется только после успешной публикации, поэтому сбой между публикацией и
 сохранением даёт дубликат, но не потерю. HTTP-входа у `receiver` нет: `POST /vk/callback` отвечает 404, а
 ключей `vk.secret`/`vk.confirmation-code` в конфигурации нет — приём событий идёт только опросом
@@ -50,7 +52,7 @@ JSON события в `incoming_messages` (unique по `peer_id` + `conversatio
 | лидер-лиз в цикле опроса: `AcquireLongPollLeasePort`/`ReleaseLongPollLeasePort`, standby, takeover | [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/LongPollRunner.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/LongPollRunner.kt) |
 | автоочистка inbox: cron-раннер, ретенция, `PurgeInboxInputPort` | [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/schedule/InboxCleanupRunner.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/schedule/InboxCleanupRunner.kt), [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/usecase/RunInboxCleanupUsecase.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/usecase/RunInboxCleanupUsecase.kt), [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/port/input/PurgeInboxInputPort.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/port/input/PurgeInboxInputPort.kt) |
 | маршрутизация обновления и публикация `MESSAGE_NEW` | [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/usecase/ReceiveMessageUsecase.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/usecase/ReceiveMessageUsecase.kt), [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/command/sendVkEvent/PublishVkEventCommandImpl.kt:15-23`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/command/sendVkEvent/PublishVkEventCommandImpl.kt#L15-L23) |
-| DMZ-маппинг VK JSON → `Message` (fwd, reply, wall) | [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt:13-58`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt#L13-L58) |
+| DMZ-маппинг VK JSON → `Message` (fwd, reply, wall; вложенный reply сохраняется) | [`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt:13-64`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt#L13-L64) |
 | позиция `ts`: таблица одной строки `long_poll_position` | [`src/persistence/src/main/kotlin/com/simarel/vkbot/persistence/adapter/output/persistence/jooq/LongPollPositionTable.kt`](../../src/persistence/src/main/kotlin/com/simarel/vkbot/persistence/adapter/output/persistence/jooq/LongPollPositionTable.kt) |
 | порты позиции `ts` | [`src/share/src/main/kotlin/com/simarel/vkbot/share/port/output/persistence/FindLongPollTsPort.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/port/output/persistence/FindLongPollTsPort.kt), [`src/share/src/main/kotlin/com/simarel/vkbot/share/port/output/persistence/SaveLongPollTsPort.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/port/output/persistence/SaveLongPollTsPort.kt) |
 | VO позиции | [`src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/LongPollTs.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/LongPollTs.kt) |
@@ -154,9 +156,16 @@ changeset `012-create-long-poll-lease`); схема этих таблиц — в
   [`src/app/src/test/kotlin/com/simarel/vkbot/integration/InboxCleanupScheduleTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/InboxCleanupScheduleTest.kt),
   [`src/app/src/test/kotlin/com/simarel/vkbot/integration/InboxCleanupScheduleEnabledTest.kt`](../../src/app/src/test/kotlin/com/simarel/vkbot/integration/InboxCleanupScheduleEnabledTest.kt).
 
+- **AC-vk-long-poll-11** — КОГДА пересланное сообщение само содержит `reply_message` (или вложенные
+  `fwd_messages`/`attachments`), СИСТЕМА ДОЛЖНА сохранить это вложение в `forwardedMessages` пересланного
+  `Message`, рекурсивно. Test:
+  [`src/receiver/src/test/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapperTest.kt`](../../src/receiver/src/test/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapperTest.kt)
+  (`a forwarded message keeps its own reply context`).
+
 ## Пробелы приёмки
 
-- `MessageMapper` не покрыт ни одним тестом: правила fwd/reply/wall держатся только на коде
+- `MessageMapper` покрыт только тестом вложенного `reply_message` в пересылке; остальные правила
+  fwd/reply/wall берутся прежними и отдельного теста на них нет
   ([`src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt)).
 - `failed: 1` означает потерю части истории VK: опрос продолжается с нового `ts`, WARN логируется, но AC на
   потерянные события нет и восстановить их нельзя.

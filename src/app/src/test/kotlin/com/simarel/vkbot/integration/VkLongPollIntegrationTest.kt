@@ -58,6 +58,27 @@ class VkLongPollIntegrationTest {
     }
 
     @Test
+    fun `forwarded message addressed to the bot is answered from the nested reply`() {
+        stubVkApi()
+        stubLongPollSession(ts = "1")
+        stubFirstPoll(FORWARDED_SCENARIO, forwardedBatch)
+        stubFollowingPolls(FORWARDED_SCENARIO, emptyBatch("2"))
+
+        await().atMost(120, TimeUnit.SECONDS).pollInterval(2, TimeUnit.SECONDS).untilAsserted {
+            wireMock.verify(
+                postRequestedFor(urlPathEqualTo("/method/messages.send"))
+                    .withRequestBody(containing("forward="))
+                    .withRequestBody(containing("2671")),
+            )
+            wireMock.verify(
+                postRequestedFor(urlPathEqualTo("/v1/chat/completions"))
+                    .withRequestBody(containing("Как приготовить борщ?"))
+                    .withRequestBody(containing("Правило ответа")),
+            )
+        }
+    }
+
+    @Test
     fun `callback endpoint is not served anymore`() {
         given()
             .contentType(ContentType.JSON)
@@ -185,6 +206,44 @@ class VkLongPollIntegrationTest {
 
     private fun messageNewBatch(): String = """{"ts":"2","updates":[${messageNewBatchUpdate()}]}"""
 
+    private val forwardedBatch: String = """{"ts":"2","updates":[{
+        "group_id": 232142875,
+        "type": "message_new",
+        "event_id": "forwarded-reply-answer",
+        "v": "5.199",
+        "object": {
+            "message": {
+                "date": 1756381457,
+                "from_id": 173308266,
+                "id": 0,
+                "version": 10000390,
+                "out": 0,
+                "text": "",
+                "peer_id": 2000000001,
+                "random_id": 0,
+                "conversation_message_id": 2671,
+                "fwd_messages": [
+                    {
+                        "date": 1756381400,
+                        "from_id": 222222,
+                        "id": 222,
+                        "text": "@simarel",
+                        "peer_id": 2000000001,
+                        "conversation_message_id": 2670,
+                        "reply_message": {
+                            "date": 1756381300,
+                            "from_id": 333333,
+                            "id": 333,
+                            "text": "Как приготовить борщ?",
+                            "peer_id": 2000000001,
+                            "conversation_message_id": 2669
+                        }
+                    }
+                ]
+            }
+        }
+    }]}"""
+
     private fun messageNewBatchUpdate(): String = """
         {
             "group_id": 232142875,
@@ -217,6 +276,7 @@ class VkLongPollIntegrationTest {
         const val POLLED_STATE = "polled"
         const val POLL_DELAY_MILLIS = 1000
         const val ANSWER_SCENARIO = "answer"
+        const val FORWARDED_SCENARIO = "forwarded"
         const val FAILED_SCENARIO = "failed"
         const val POSITION_SCENARIO = "position"
         const val UNKNOWN_SCENARIO = "unknown"

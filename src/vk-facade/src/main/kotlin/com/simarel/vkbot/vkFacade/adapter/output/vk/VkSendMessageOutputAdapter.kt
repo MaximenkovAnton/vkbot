@@ -21,10 +21,16 @@ class VkSendMessageOutputAdapter(
             message = request.messageText.value,
             rand = request.rand,
             forwardMessages = request.forwardedMessage?.let { objectMapper.writeValueAsString(it) },
+            disableMentions = if (request.disableMentions) DISABLE_MENTIONS else ENABLE_MENTIONS,
         )
         if (vkResponse.error != null) {
             throw VkException("${vkResponse.error.error_msg}(${vkResponse.error.error_code})")
         }
         return response
+    }
+
+    private companion object {
+        const val DISABLE_MENTIONS = 1
+        const val ENABLE_MENTIONS = 0
     }
 }

@@ -39,7 +39,7 @@ Test-scope рёбра (не входят в production-граф, разреше�
     [`UserStatistics.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/UserStatistics.kt) содержит `UserStatistics`, `ChatStatistics`, `HourActivity`, `DayOfWeekActivity`; `ChatAuthor(fromId, messageCount)` —
     read-модель авторов чата; `share/domain/model/knowledge/{UserFact,UserFactEvidence,UserFactCandidate,UserKnowledge,ChatKnowledge,UserFactCategory,UserFactStatus,KnowledgeSourceKind}.kt` —
     знания из чата, ADR 2026-11-11-user-knowledge-facts; [`greeting/GreetingPerson.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt) — поздравляемый
-    «имя + `FromId`», ADR 2026-11-13-greeting-knowledge);
+    «имя + `FromId` + упоминание», ADR 2026-11-13-greeting-knowledge, ADR 2026-12-23-birthday-greeting-mentions);
   - VO: `share/domain/vo/{MessageText,PeerId,FromId,Date,ConversationMessageId,GroupId,Payload,LongPollTs}.kt` —
     `@JvmInline value class`, например [`MessageText.kt:3-12`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/vo/MessageText.kt#L3-L12);
   - события: [`share/domain/Event.kt:3-15`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/Event.kt#L3-L15) (11 значений) и payload'ы `share/domain/event/{SummaryRequestedPayload,SummaryReadyPayload,UserKnowledgeRequestedPayload,UserKnowledgeSummaryRequestedPayload,ChatKnowledgeSummaryRequestedPayload}.kt`;
@@ -87,8 +87,8 @@ Test-scope рёбра (не входят в production-граф, разреше�
   - очистка inbox по cron — [`receiver/adapter/input/schedule/InboxCleanupRunner.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/schedule/InboxCleanupRunner.kt)
     (`@Scheduled(identity = "inbox-cleanup")`) → `PurgeInboxInputPort`/`RunInboxCleanupUsecase`.
 - **Ключевые классы:** [`ReceiveMessageUsecase.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/usecase/ReceiveMessageUsecase.kt) (тип обновления → inbox-регистрация → `MESSAGE_NEW`),
-  [`PublishVkEventCommandImpl.kt:10-23`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/command/sendVkEvent/PublishVkEventCommandImpl.kt#L10-L23) (публикует `MESSAGE_NEW`), [`MessageMapper.kt:13-58`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt#L13-L58) (DMZ, включая
-  forward/reply/wall), [`VkUpdateType.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/domain/vo/VkUpdateType.kt) (`MESSAGE_NEW`, `MESSAGE_REPLY`, `UNKNOWN`), DTO
+  [`PublishVkEventCommandImpl.kt:10-23`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/command/sendVkEvent/PublishVkEventCommandImpl.kt#L10-L23) (публикует `MESSAGE_NEW`), [`MessageMapper.kt:13-64`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/adapter/input/vk/mapper/MessageMapper.kt#L13-L64) (DMZ, включая
+  forward/reply/wall и вложенный reply пересылки), [`VkUpdateType.kt`](../../src/receiver/src/main/kotlin/com/simarel/vkbot/receiver/domain/vo/VkUpdateType.kt) (`MESSAGE_NEW`, `MESSAGE_REPLY`, `UNKNOWN`), DTO
   `adapter/input/dto/{MessageDto,WallAttachmentDto}.kt`.
 - **Сборка:** `implementation(project(":src:share"))` ([`src/receiver/build.gradle.kts:13`](../../src/receiver/build.gradle.kts#L13)).
 
@@ -193,9 +193,10 @@ Test-scope рёбра (не входят в production-граф, разреше�
 - **Ключевые классы:** [`MessageReceivedUsecaseInput.kt:33-157`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/usecase/message/messageReceived/MessageReceivedUsecaseInput.kt#L33-L157) (decision-этап с приоритетом
   `spam → jailbreak`, `requiredAnswer`, ленивый интент-вызов, fail-open, маршрутизация и публикация
   `ANSWER_MESSAGE`/`NEWS_DIGEST_REQUESTED`/`PROFILE_REQUESTED`/`MESSAGE_REQUIRE_ANSWER`), [`IsSpamCommand.kt:9-23`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isSpam/IsSpamCommand.kt#L9-L23) (правило
-  `spamProbability >= decision.spam-threshold`), [`IsJailbreakCommand.kt:9-23`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isJailbreak/IsJailbreakCommand.kt#L9-L23) (правило
-  `jailbreakProbability >= decision.jailbreak-threshold`), [`IsRequireAnswerCommand.kt:10-34`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L10-L34) (правила: не
-  человек → нет; личный чат → да; `!`/`\` → нет; упоминание бота или forward от бота → да),
+  `spamProbability >= decision.spam-threshold`, рубрика без слова «спам»), [`IsJailbreakCommand.kt:9-23`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isJailbreak/IsJailbreakCommand.kt#L9-L23) (правило
+  `jailbreakProbability >= decision.jailbreak-threshold`), [`IsRequireAnswerCommand.kt:10-48`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/isRequireAnswer/IsRequireAnswerCommand.kt#L10-L48) (правила: не
+  человек → нет; личный чат → да; `!`/`\` → нет; собственное упоминание бота или пересланное сообщение,
+  адресованное боту (в том числе вложенное), → да),
   [`command/help/BuildHelpTextCommand.kt:10-36`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/help/BuildHelpTextCommand.kt#L10-L36) (текст справки и `vk.bot.mention`),
   [`command/knowledge/RequestKnowledgeExtractionCommand.kt`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/knowledge/RequestKnowledgeExtractionCommand.kt) (политика батча и публикация
   `USER_KNOWLEDGE_REQUESTED`), [`command/resolveIntent/ResolveMessageIntentCommand.kt:10-35`](../../src/processor/src/main/kotlin/com/simarel/vkbot/processor/command/resolveIntent/ResolveMessageIntentCommand.kt#L10-L35) (точные `/help`/`/помощь` и граница «с
@@ -249,7 +250,8 @@ Test-scope рёбра (не входят в production-граф, разреше�
     [`ConversationContextRestAdapter.kt:21-104`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/context/ConversationContextRestAdapter.kt#L21-L104) (20 последних сообщений, профили, парсинг JSONB
     `forwardedMessages`); LLM — [`UserAnswerGenerator.kt:13-46`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/UserAnswerGenerator.kt#L13-L46) + [`GenerateAnswerOutputAdapter.kt:16-142`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/answer/GenerateAnswerOutputAdapter.kt#L16-L142)
     (блок `[USER_KNOWLEDGE]` из свежей сводки профиля или канонических фактов, плейсхолдер
-    `{userKnowledge}`);
+    `{userKnowledge}`; для пересланного сообщения без собственного запроса — правило отвечать на
+    пересланное сообщение и вложенный ответ, ADR 2026-12-23-forwarded-bot-answer-request);
   - саммаризация: [`ProcessSummaryCommandImpl.kt:11-128`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/summary/ProcessSummaryCommandImpl.kt#L11-L128) (включённые чаты, порог, pending, батч),
     [`GenerateSummaryCommandImpl.kt:13-61`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/command/summary/GenerateSummaryCommandImpl.kt#L13-L61) (pending-запись → форматирование общим `MessageAuthorFormatter` →
     LLM → completed или failed), [`SummarizationAiAdapter.kt:12-42`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/summarization/SummarizationAiAdapter.kt#L12-L42) (3 попытки), [`ConversationSummarizer.kt:8-37`](../../src/ai/src/main/kotlin/com/simarel/vkbot/ai/adapter/output/ai/summarization/ConversationSummarizer.kt#L8-L37);
@@ -327,13 +329,14 @@ Test-scope рёбра (не входят в production-граф, разреше�
     `SendGreetingMessagePort` через `VkSendPlainMessageInputPort`;
   - входы: `port/input/vk/{VkSendMessageInputPort,VkSendPlainMessageInputPort,VkProfileInputPort}.kt`.
 - **Ключевые классы:** [`MessageSendUsecase.kt:15-44`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/message/MessageSendUsecase.kt#L15-L44) (peer_id/message/forward/random_id),
-  [`PlainMessageSendUsecase.kt`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecase.kt) (плоская отправка: `forwardedMessages = null`, `random_id` от текста и peer),
+  [`PlainMessageSendUsecase.kt`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/message/PlainMessageSendUsecase.kt) (плоская отправка: `forwardedMessages = null`, `disableMentions = false`, `random_id` от текста и peer),
   [`RandomId.kt`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/domain/RandomId.kt) (две формулы: ответ — текст+peer+дата, плоская — текст+peer),
   [`VkProfileUsecase.kt:9-21`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/usecase/profile/VkProfileUsecase.kt#L9-L21), [`SendVkMessageCommandImpl.kt:8-19`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/command/sendVkMessage/SendVkMessageCommandImpl.kt#L8-L19), [`VkSendMessageOutputAdapter.kt:12-29`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkSendMessageOutputAdapter.kt#L12-L29)
   (ошибка VK → `VkException`), [`GetProfileAdapter.kt:12-70`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/circuitbreaker/GetProfileAdapter.kt#L12-L70) (VK `users.get` со всеми полями пользователя,
   кроме фото/аватарки, и `groups.getById`; группы хранятся с отрицательным id),
-  [`VkClient.kt:12-39`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkClient.kt#L12-L39) (`configKey = "vk"`, `v=${vk.api.version}`,
-  `disable_mentions`, `dont_parse_links`).
+  [`VkClient.kt:12-38`](../../src/vk-facade/src/main/kotlin/com/simarel/vkbot/vkFacade/adapter/output/vk/VkClient.kt#L12-L38) (`configKey = "vk"`, `v=${vk.api.version}`,
+  `dont_parse_links` в query, `disable_mentions` — параметр `messages.send`, `1` по умолчанию и `0` для
+  плоской отправки поздравлений).
 - **Сборка:** `share`, REST/REST client, fault-tolerance, RabbitMQ ([`src/vk-facade/build.gradle.kts:13-23`](../../src/vk-facade/build.gradle.kts#L13-L23)).
 
 ## `greetings` — поздравления по cron-расписанию
@@ -354,8 +357,10 @@ Test-scope рёбра (не входят в production-граф, разреше�
   планам; ошибка одного сообщения/чата не роняет остальные), [`command/collect/CollectGreetingPlansCommand.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/command/collect/CollectGreetingPlansCommand.kt)
   (групповые чаты + профили по дате рождения и CONFIRMED birthday-факты с дедупом по `userId`; один план на
   праздник и один на именинников чата), [`command/text/GenerateGreetingTextCommand.kt`](../../src/greetings/src/main/kotlin/com/simarel/vkbot/greetings/command/text/GenerateGreetingTextCommand.kt) (знания + ИИ +
-  детерминированный шаблон), `domain/{Holidays,BirthdayDates,NameFormatter,GreetingPlan,Holiday}.kt`;
-  [`share/domain/model/greeting/GreetingPerson.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt) — пара «имя + `FromId`» вместо параллельных списков.
+  детерминированный шаблон с упоминаниями), `domain/{Holidays,BirthdayDates,NameFormatter,MentionFormatter,GreetingPlan,Holiday}.kt`;
+  [`share/domain/model/greeting/GreetingPerson.kt`](../../src/share/src/main/kotlin/com/simarel/vkbot/share/domain/model/greeting/GreetingPerson.kt) — «имя + `FromId` + упоминание» вместо параллельных списков;
+  `MentionFormatter` выбирает `@<screen_name>` или `@id<id>`, а команда заменяет полное имя на упоминание и
+  при его отсутствии отдаёт шаблон (ADR 2026-12-23-birthday-greeting-mentions).
 - **Порты знаний:** `FindUserBirthdayFactsPort`, `FindUserKnowledgePort`,
   `FindChatKnowledgeSummaryPort` и `FindStoredUserProfilesByIdsPort` (share, реализация в `persistence`) —
   только чтение `user_facts`, `user_knowledge_summary`, `chat_knowledge_summary` и `vk_user_profiles`;

@@ -155,7 +155,7 @@
 `journey-profile`, шаг `profile-dossier`: триггер — ветка `profile` шага `answer-decision` (событие
 `PROFILE_REQUESTED` после `requiredAnswer=true`), дальше — `vk-message-send`; транспорт событий —
 `event-dispatch`. В групповом чате запрос достижим только после `requiredAnswer=true` (упоминание бота или
-forward от бота) — named gap, а не дефект досье. Если адресат по имени не найден, шаг не отвечает досье, а
+пересланное сообщение, адресованное боту) — named gap, а не дефект досье. Если адресат по имени не найден, шаг не отвечает досье, а
 возвращает сообщение в `journey-answer` событием `MESSAGE_REQUIRE_ANSWER`; в остальном `journey-answer` не
 перестраивается.
 

@@ -146,6 +146,40 @@ class GenerateAnswerOutputAdapterTest {
             ).joinToString("\n"),
             generator.currentMessages.single(),
         )
+        assertFalse(generator.currentMessages.single().contains("Правило ответа"))
+    }
+
+    @Test
+    fun `execute tells the model to answer the forwarded message without an own request`() {
+        val nested = FakeVoProvider.createMessage(
+            fromId = FakeVoProvider.createFromId(300),
+            messageText = FakeVoProvider.createMessageText("Что нового в чате?"),
+        )
+        val forwarded = FakeVoProvider.createMessage(
+            fromId = FakeVoProvider.createFromId(200),
+            messageText = FakeVoProvider.createMessageText("@simarel"),
+            forwardedMessages = listOf(nested),
+        )
+        val current = FakeVoProvider.createMessage(
+            fromId = FakeVoProvider.createFromId(100),
+            conversationMessageId = FakeVoProvider.createConversationMessageId(50),
+            messageText = FakeVoProvider.createMessageText("@simarel"),
+            forwardedMessages = listOf(forwarded),
+        )
+        val generator = RecordingUserAnswerGenerator()
+
+        GenerateAnswerOutputAdapter(generator, FACTS_MAX_CHARS, HISTORY_MAX_CHARS).execute(
+            FakeAnswerProvider.createGenerateAnswerOutputPortRequest(
+                currentMessage = current,
+                chatHistory = emptyList(),
+                userProfiles = mapOf(user.id to user),
+                groupProfiles = mapOf(group.id to group),
+            ),
+        )
+
+        val currentMessage = generator.currentMessages.single()
+        assertTrue(currentMessage.contains("Правило ответа"), currentMessage)
+        assertTrue(currentMessage.contains("Текст: \"Что нового в чате?"), currentMessage)
     }
 
     @Test

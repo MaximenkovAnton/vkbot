@@ -24,6 +24,18 @@ class VkSendMessageOutputAdapterTest {
         assertEquals(request.messageText.value, call.message)
         assertEquals(request.peerId.value, call.peerId)
         assertEquals(0, call.rand)
+        assertEquals(1, call.disableMentions)
+    }
+
+    @Test
+    fun `send vk message enables mentions when requested`() {
+        val vkClient = FakeVkClient()
+        val vkSendMessageOutputAdapter = VkSendMessageOutputAdapter(vkClient, ObjectMapperProvider.create())
+        val request = FakeVkSendMessageOutputProvider.createRequest(disableMentions = false)
+
+        vkSendMessageOutputAdapter.execute(request)
+
+        assertEquals(0, vkClient.sendMessageParameterCalls.single().disableMentions)
     }
 
     @Test

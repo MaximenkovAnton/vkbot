@@ -11,7 +11,6 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient
 
 @RegisterRestClient(configKey = "vk")
 @ClientQueryParam(name = "v", value = ["\${vk.api.version}"])
-@ClientQueryParam(name = "disable_mentions", value = ["1"])
 @ClientQueryParam(name = "dont_parse_links", value = ["1"])
 interface VkClient {
 
@@ -22,6 +21,7 @@ interface VkClient {
         @FormParam("message") message: String,
         @FormParam("random_id") rand: Int,
         @FormParam("forward") forwardMessages: String?,
+        @FormParam("disable_mentions") disableMentions: Int,
     ): VkResponseDto
 
     @POST

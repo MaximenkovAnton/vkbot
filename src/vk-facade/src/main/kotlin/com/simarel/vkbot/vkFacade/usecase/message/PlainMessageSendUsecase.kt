@@ -19,6 +19,7 @@ class PlainMessageSendUsecase(
                 message = request.messageText,
                 forwardedMessages = null,
                 rand = RandomId.of(request.peerId, request.messageText).value,
+                disableMentions = false,
             ),
         )
         return response

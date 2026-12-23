@@ -116,4 +116,59 @@ class MessageTextTest {
     fun `isBotMentionOnly returns false when the bot mention is part of a request`(value: String) {
         assertFalse(MessageText.of(value).isBotMentionOnly(BOT_ID, BOT_MENTION, GROUP_ID))
     }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "@simarel",
+            "привет @simarel",
+            "[club232142875|@simarel]",
+            "[id9000001|@bot]",
+            "club232142875",
+        ],
+    )
+    fun `mentionsBot returns true for every own mention form`(value: String) {
+        assertTrue(MessageText.of(value).mentionsBot(BOT_ID, BOT_MENTION, GROUP_ID))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "",
+            "привет",
+            "[id7600001|@pasha]",
+            "@pasha",
+        ],
+    )
+    fun `mentionsBot returns false without an own mention`(value: String) {
+        assertFalse(MessageText.of(value).mentionsBot(BOT_ID, BOT_MENTION, GROUP_ID))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "ответь",
+            "Ответьте!",
+            "@simarel ответь",
+            "ответь, пожалуйста",
+            "[club232142875|@simarel], ответь",
+            "ответь на это",
+        ],
+    )
+    fun `isBotReplyRequest returns true for a request to answer`(value: String) {
+        assertTrue(MessageText.of(value).isBotReplyRequest(BOT_ID, BOT_MENTION, GROUP_ID))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "",
+            "привет",
+            "я ответил вчера",
+            "@simarel что нового?",
+        ],
+    )
+    fun `isBotReplyRequest returns false for ordinary messages`(value: String) {
+        assertFalse(MessageText.of(value).isBotReplyRequest(BOT_ID, BOT_MENTION, GROUP_ID))
+    }
 }

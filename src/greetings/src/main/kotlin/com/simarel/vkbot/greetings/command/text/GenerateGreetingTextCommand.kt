@@ -52,7 +52,7 @@ open class GenerateGreetingTextCommandImpl(
             logger.log(Level.WARNING, "Greeting text is blank, using the template")
             return GenerateGreetingTextCommand.Response(MessageText.of(template(request.plan)))
         }
-        return GenerateGreetingTextCommand.Response(text)
+        return GenerateGreetingTextCommand.Response(ensureMentions(text, request.plan))
     }
 
     private fun aiRequest(date: LocalDate, plan: GreetingPlan): GenerateGreetingTextPort.Request = when (plan) {
@@ -115,10 +115,34 @@ open class GenerateGreetingTextCommandImpl(
         }
     }
 
+    private fun ensureMentions(text: MessageText, plan: GreetingPlan): MessageText {
+        if (plan !is GreetingPlan.BirthdayGreeting) {
+            return text
+        }
+        val addressed = plan.people.fold(text.value) { current, person ->
+            if (containsMention(current, person.mention) || person.name.isBlank()) {
+                current
+            } else {
+                current.replace(person.name, person.mention, ignoreCase = true)
+            }
+        }
+        if (plan.people.all { person -> containsMention(addressed, person.mention) }) {
+            return MessageText.of(addressed)
+        }
+        return MessageText.of(template(plan))
+    }
+
+    private fun containsMention(text: String, mention: String): Boolean {
+        val pattern = Regex("(?<![\\p{L}\\p{N}_])${Regex.escape(mention)}(?![\\p{L}\\p{N}_])")
+        return pattern.containsMatchIn(text)
+    }
+
     private fun template(plan: GreetingPlan): String = when (plan) {
         is GreetingPlan.HolidayGreeting -> holidayTemplate(plan.holiday)
         is GreetingPlan.BirthdayGreeting ->
-            "С днём рождения, ${plan.people.map { person -> person.name }.sorted().joinToString(", ")}!"
+            "С днём рождения, " +
+                plan.people.sortedBy { person -> person.name }.joinToString(", ") { person -> person.mention } +
+                "!"
     }
 
     private fun holidayTemplate(holiday: Holiday): String = when (holiday) {

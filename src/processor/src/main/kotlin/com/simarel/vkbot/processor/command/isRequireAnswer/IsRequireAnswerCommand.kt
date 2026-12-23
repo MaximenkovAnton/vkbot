@@ -18,6 +18,8 @@ open class IsRequireAnswerCommandImpl(
     private val botId: Long,
     @ConfigProperty(name = "vk.bot.mention", defaultValue = "@simarel")
     private val botMention: String,
+    @ConfigProperty(name = "vk.group.id")
+    private val groupId: Long,
 ) : IsRequireAnswerCommand {
     override fun execute(request: IsRequireAnswerCommand.IsRequireAnswerRequest): IsRequireAnswerCommand.IsRequireAnswerResponse {
         val message = request.message
@@ -25,10 +27,19 @@ open class IsRequireAnswerCommandImpl(
             !message.fromId.isHuman() -> false
             !message.peerId.isGroupChat() -> true
             message.messageText.startsWith("!") || message.messageText.startsWith("\\") -> false
-            message.messageText.contains(botMention) -> true
-            message.forwardedMessages.lastOrNull()?.fromId?.value == botId -> true
+            message.messageText.mentionsBot(botId, botMention, groupId) -> true
+            message.forwardedMessages.any { forwarded -> forwarded.addressedToBot(botId, botMention, groupId) } -> true
             else -> false
         }
         return IsRequireAnswerCommand.IsRequireAnswerResponse(requiresAnswer)
     }
+
+    private fun Message.addressedToBot(
+        botId: Long,
+        botMention: String,
+        groupId: Long,
+    ): Boolean = fromId.value == botId ||
+        messageText.mentionsBot(botId, botMention, groupId) ||
+        messageText.isBotReplyRequest(botId, botMention, groupId) ||
+        forwardedMessages.any { nested -> nested.addressedToBot(botId, botMention, groupId) }
 }
