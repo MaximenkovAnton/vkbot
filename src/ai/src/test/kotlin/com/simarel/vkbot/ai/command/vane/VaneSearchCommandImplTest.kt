@@ -107,19 +107,19 @@ class VaneSearchCommandImplTest {
             Arguments.of(
                 FakeVaneProvider.createVaneWebSearchCommandRequest(QUERY),
                 listOf("web"),
-                "balanced",
+                "speed",
                 "Sources",
             ),
             Arguments.of(
                 FakeVaneProvider.createVaneAcademicSearchCommandRequest(QUERY),
                 listOf("academic"),
-                "quality",
+                "speed",
                 "Academic Sources",
             ),
             Arguments.of(
                 FakeVaneProvider.createVaneDiscussionSearchCommandRequest(QUERY),
                 listOf("discussions"),
-                "balanced",
+                "speed",
                 "Discussion Sources",
             ),
         )

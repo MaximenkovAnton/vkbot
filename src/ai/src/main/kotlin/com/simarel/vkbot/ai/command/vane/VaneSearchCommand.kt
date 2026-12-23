@@ -33,19 +33,19 @@ class VaneSearchCommandImpl(
             is VaneSearchCommandRequest.WebSearch -> executeSearch(
                 query = request.query,
                 sources = listOf("web"),
-                optimizationMode = "balanced",
+                optimizationMode = "speed",
                 sourceLabel = "Sources",
             )
             is VaneSearchCommandRequest.AcademicSearch -> executeSearch(
                 query = request.query,
                 sources = listOf("academic"),
-                optimizationMode = "quality",
+                optimizationMode = "speed",
                 sourceLabel = "Academic Sources",
             )
             is VaneSearchCommandRequest.DiscussionSearch -> executeSearch(
                 query = request.query,
                 sources = listOf("discussions"),
-                optimizationMode = "balanced",
+                optimizationMode = "speed",
                 sourceLabel = "Discussion Sources",
             )
         }

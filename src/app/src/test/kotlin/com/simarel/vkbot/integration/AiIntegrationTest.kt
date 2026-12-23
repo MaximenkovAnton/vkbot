@@ -211,7 +211,7 @@ class AiIntegrationTest {
     }
 
     @Test
-    fun `vane port fails when no provider has both chat and embedding models`() {
+    fun `vane port fails when no embedding provider is configured`() {
         stubVaneProviders(
             FakeVaneProvider.createVaneProvidersResponse(
                 providers = listOf(FakeVaneProvider.createVaneProvider(embeddingModels = null)),
